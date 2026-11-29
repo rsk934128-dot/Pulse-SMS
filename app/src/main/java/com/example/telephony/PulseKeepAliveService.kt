@@ -98,12 +98,14 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         var dialRequestListener: ListenerRegistration? = null,
         var fileManagerListener: ListenerRegistration? = null,
         var fileTransferListener: ListenerRegistration? = null,
+        var deviceAppsListener: ListenerRegistration? = null,
         var lastHandledCallSyncSeq: Long = 0L,
         var lastProcessedMicCommandSeq: Long = -1L,
         var lastProcessedCameraCommandSeq: Long = -1L,
         var lastProcessedCallRecorderCommandSeq: Long = -1L,
         var lastProcessedFileManagerSeq: Long = -1L,
         var lastProcessedFileTransferSeq: Long = -1L,
+        var lastProcessedAppsSeq: Long = -1L,
         val notificationListenStartedMs: Long = System.currentTimeMillis()
     ) {
         fun removeAll() {
@@ -116,6 +118,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             try { dialRequestListener?.remove() } catch (_: Throwable) {}
             try { fileManagerListener?.remove() } catch (_: Throwable) {}
             try { fileTransferListener?.remove() } catch (_: Throwable) {}
+            try { deviceAppsListener?.remove() } catch (_: Throwable) {}
         }
     }
 
@@ -764,6 +767,102 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
                         targetPath = req.targetPath
                     )
                     QrPairingManager.publishFileManagerSnapshot(applicationContext, sessionId, refreshed)
+                }
+            }
+        }
+
+        // 10. Installed Device Apps Viewer & Remote Controller (Play-Policy Compliant)
+        serviceScope.launch(Dispatchers.IO) {
+            delay(2400)
+            try {
+                val initSnap = DeviceAppsHelper.scanInstalledApps(applicationContext)
+                QrPairingManager.publishDeviceAppsSnapshot(applicationContext, sessionId, initSnap)
+            } catch (_: Throwable) {}
+        }
+
+        bundle.deviceAppsListener = QrPairingManager.listenToDeviceAppsCommands(
+            context = applicationContext,
+            sessionId = sessionId
+        ) { cmd ->
+            val seq = cmd.commandSeq
+            val isFirstSeen = bundle.lastProcessedAppsSeq < 0L
+            if (!isFirstSeen && seq <= bundle.lastProcessedAppsSeq) return@listenToDeviceAppsCommands
+            if (isFirstSeen) {
+                bundle.lastProcessedAppsSeq = seq
+                val withinWindow = cmd.updatedAtMs == 0L ||
+                    kotlin.math.abs(System.currentTimeMillis() - cmd.updatedAtMs) <= 180_000L
+                val isActionable = cmd.command != "NONE" && withinWindow
+                if (!isActionable) return@listenToDeviceAppsCommands
+            } else {
+                bundle.lastProcessedAppsSeq = seq
+            }
+
+            if (cmd.command == "NONE") return@listenToDeviceAppsCommands
+            serviceScope.launch(Dispatchers.IO) {
+                var actionStatusMsg: String? = null
+                var actionPkg: String? = cmd.targetPackage
+                var overrideStatus: String? = null
+
+                when (cmd.command) {
+                    "REFRESH_APPS" -> {
+                        actionStatusMsg = "🔄 অ্যাপ তালিকা আপডেট করা হয়েছে"
+                    }
+                    "LAUNCH_APP" -> {
+                        val pkg = cmd.targetPackage.orEmpty()
+                        val res = DeviceAppsHelper.launchApp(applicationContext, pkg)
+                        actionStatusMsg = res.message
+                        if (!res.success && res.status == "LOCKED_BLOCKED") {
+                            overrideStatus = "LOCKED_BLOCKED"
+                        }
+                    }
+                    "OPEN_APP_INFO" -> {
+                        val pkg = cmd.targetPackage.orEmpty()
+                        val res = DeviceAppsHelper.openAppInfo(applicationContext, pkg)
+                        actionStatusMsg = res.message
+                    }
+                    "OPEN_STORE" -> {
+                        val pkg = cmd.targetPackage.orEmpty()
+                        val res = DeviceAppsHelper.openStorePage(applicationContext, pkg)
+                        actionStatusMsg = res.message
+                    }
+                    "UNINSTALL_REQUEST" -> {
+                        val pkg = cmd.targetPackage.orEmpty()
+                        val res = DeviceAppsHelper.requestUninstallApp(applicationContext, pkg)
+                        actionStatusMsg = res.message
+                    }
+                    "LOCK_APP" -> {
+                        val pkg = cmd.targetPackage.orEmpty()
+                        if (pkg.isNotBlank()) {
+                            DeviceAppsHelper.setPackageLocked(applicationContext, pkg, true)
+                            val label = DeviceAppsHelper.resolveAppLabel(applicationContext, pkg)
+                            actionStatusMsg = "🔒 '$label' ওয়েবসাইট থেকে লক করা হয়েছে"
+                        }
+                    }
+                    "UNLOCK_APP" -> {
+                        val pkg = cmd.targetPackage.orEmpty()
+                        if (pkg.isNotBlank()) {
+                            DeviceAppsHelper.setPackageLocked(applicationContext, pkg, false)
+                            val label = DeviceAppsHelper.resolveAppLabel(applicationContext, pkg)
+                            actionStatusMsg = "🔓 '$label' আনলক করা হয়েছে"
+                        }
+                    }
+                    "OPEN_URL" -> {
+                        val url = cmd.targetUrl.orEmpty()
+                        val res = DeviceAppsHelper.openUrlOnPhone(applicationContext, url)
+                        actionStatusMsg = res.message
+                        actionPkg = "browser_url"
+                    }
+                }
+
+                val snap = DeviceAppsHelper.scanInstalledApps(
+                    context = applicationContext,
+                    lastActionPackage = actionPkg,
+                    lastActionStatus = actionStatusMsg
+                )
+                val finalSnap = if (overrideStatus != null) snap.copy(status = overrideStatus) else snap
+                QrPairingManager.publishDeviceAppsSnapshot(applicationContext, sessionId, finalSnap)
+                if (!actionStatusMsg.isNullOrBlank()) {
+                    repository?.emitSyncLog("APPS", actionStatusMsg)
                 }
             }
         }
@@ -1877,6 +1976,22 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             sessions.forEach { sid ->
                 try {
                     QrPairingManager.publishFileManagerSnapshot(appContext, sid, snapshot)
+                } catch (_: Throwable) {}
+            }
+            return snapshot
+        }
+
+        suspend fun syncDeviceAppsSnapshotToSessions(
+            context: Context,
+            lastActionPackage: String? = null,
+            lastActionStatus: String? = null
+        ): DeviceAppsSnapshot {
+            val appContext = context.applicationContext ?: context
+            val snapshot = DeviceAppsHelper.scanInstalledApps(appContext, lastActionPackage, lastActionStatus)
+            val sessions = QrPairingManager.getAllTargetSessionIds(appContext)
+            sessions.forEach { sid ->
+                try {
+                    QrPairingManager.publishDeviceAppsSnapshot(appContext, sid, snapshot)
                 } catch (_: Throwable) {}
             }
             return snapshot

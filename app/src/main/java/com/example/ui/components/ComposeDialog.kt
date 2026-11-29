@@ -84,6 +84,7 @@ fun ComposeDialog(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        ProvideSafeTextToolbar {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -287,6 +288,7 @@ fun ComposeDialog(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
         }
     }
 }

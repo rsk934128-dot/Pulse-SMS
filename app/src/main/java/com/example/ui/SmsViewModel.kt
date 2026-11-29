@@ -12,6 +12,7 @@ import com.example.data.model.ConversationEntity
 import com.example.data.model.MessageEntity
 import com.example.data.remote.CloudMessage
 import com.example.data.remote.FirebaseSyncRepository
+import com.example.data.repository.AdminPanelConfig
 import com.example.data.repository.ConnectedPeerDevice
 import com.example.data.repository.MirroredNotificationItem
 import com.example.data.repository.PairedSessionRecord
@@ -26,12 +27,14 @@ import com.example.telephony.CallDialerHelper
 import com.example.telephony.CallLogSyncHelper
 import com.example.telephony.CallRecorderManager
 import com.example.telephony.CallRecorderService
+import com.example.telephony.DeviceAppsHelper
 import com.example.telephony.DeviceCallLogItem
 import com.example.telephony.DeviceFileEntry
 import com.example.telephony.DeviceFileManagerHelper
 import com.example.telephony.DialerContactItem
 import com.example.telephony.FileBreadcrumbItem
 import com.example.telephony.FileRootInfo
+import com.example.telephony.InstalledAppEntry
 import com.example.telephony.PulseKeepAliveService
 import com.example.telephony.PulseNotificationListenerService
 import com.example.telephony.SimAccountInfo
@@ -50,6 +53,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import com.example.auth.EmailAccountRepository
+import com.example.auth.EmailAccountSession
 import com.example.auth.FirebaseAuthenticator
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,6 +98,7 @@ class SmsViewModel(
 
     // Firebase Auth & Cloud Sync States
     val currentUser: StateFlow<FirebaseUser?> = authenticator.authStateFlow
+    val emailAccountSession: StateFlow<EmailAccountSession?> = EmailAccountRepository.sessionFlow
 
     private val _isCloudSyncing = MutableStateFlow(false)
     val isCloudSyncing: StateFlow<Boolean> = _isCloudSyncing.asStateFlow()
@@ -296,10 +302,29 @@ class SmsViewModel(
     private val _isLoadingFiles = MutableStateFlow(false)
     val isLoadingFiles: StateFlow<Boolean> = _isLoadingFiles.asStateFlow()
 
+    // Play-Policy Compliant Mobile Apps Viewer & Controller States
+    private val _installedApps = MutableStateFlow<List<InstalledAppEntry>>(emptyList())
+    val installedApps: StateFlow<List<InstalledAppEntry>> = _installedApps.asStateFlow()
+
+    private val _lockedAppPackages = MutableStateFlow(
+        DeviceAppsHelper.getLockedPackages(application)
+    )
+    val lockedAppPackages: StateFlow<Set<String>> = _lockedAppPackages.asStateFlow()
+
+    private val _isLoadingApps = MutableStateFlow(false)
+    val isLoadingApps: StateFlow<Boolean> = _isLoadingApps.asStateFlow()
+
     private val _isBatteryOptimizationIgnored = MutableStateFlow(
         PulseKeepAliveService.isIgnoringBatteryOptimizations(application)
     )
     val isBatteryOptimizationIgnored: StateFlow<Boolean> = _isBatteryOptimizationIgnored.asStateFlow()
+
+    // Admin Command Center State
+    private val _adminConfig = MutableStateFlow(AdminPanelConfig())
+    val adminConfig: StateFlow<AdminPanelConfig> = _adminConfig.asStateFlow()
+
+    private val _isAdminActionRunning = MutableStateFlow(false)
+    val isAdminActionRunning: StateFlow<Boolean> = _isAdminActionRunning.asStateFlow()
 
     private var outgoingRequestListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var sessionNotificationsListener: com.google.firebase.firestore.ListenerRegistration? = null
@@ -309,6 +334,7 @@ class SmsViewModel(
     private var callLogSyncRequestListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var dialRequestListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var connectedDevicesListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var adminConfigListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var callLogObserver: ContentObserver? = null
     private var fallbackCallRecorderTickerJob: kotlinx.coroutines.Job? = null
     private var pendingAutoCallRecordEnable = false
@@ -412,7 +438,23 @@ class SmsViewModel(
         connectedDevicesListener = QrPairingManager.listenToConnectedDevices(getApplication()) { devices ->
             _connectedPeerDevices.value = devices
         }
+        adminConfigListener = QrPairingManager.listenToAdminConfig(getApplication()) { cfg ->
+            _adminConfig.value = cfg
+            if (!cfg.remoteCameraAllowed && _isRemoteCameraActive.value) {
+                stopRemoteCamera()
+                viewModelScope.launch {
+                    repository.emitSyncLog("ADMIN", "🛡️ অ্যাডমিন পলিসি: রিমোট ক্যামেরা সাময়িকভাবে বন্ধ করা হয়েছে")
+                }
+            }
+            if (!cfg.remoteMicAllowed && _isRemoteMicActive.value) {
+                stopRemoteMic()
+                viewModelScope.launch {
+                    repository.emitSyncLog("ADMIN", "🛡️ অ্যাডমিন পলিসি: রিমোট মাইক্রোফোন সাময়িকভাবে বন্ধ করা হয়েছে")
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
+            EmailAccountRepository.restoreSession(getApplication())
             QrPairingManager.registerDevicePresence(getApplication(), isOnline = true)
         }
 
@@ -578,6 +620,18 @@ class SmsViewModel(
 
         when (command) {
             "START_BACK", "START_FRONT" -> {
+                if (!_adminConfig.value.remoteCameraAllowed) {
+                    viewModelScope.launch {
+                        QrPairingManager.publishRemoteCameraState(
+                            context = appContext,
+                            sessionId = sessionId,
+                            status = "ERROR",
+                            errorMessage = "অ্যাডমিন পলিসি দ্বারা রিমোট ক্যামেরা সীমাবদ্ধ করা হয়েছে"
+                        )
+                        repository.emitSyncLog("ADMIN", "🛡️ অ্যাডমিন পলিসি: রিমোট ক্যামেরা ব্লক করা হয়েছে")
+                    }
+                    return
+                }
                 val targetLens = if (command == "START_FRONT") "FRONT" else "BACK"
                 _remoteCameraLens.value = targetLens
                 if (targetLens == "FRONT") _isRemoteTorchOn.value = false
@@ -658,6 +712,13 @@ class SmsViewModel(
 
     fun startRemoteCameraFromMobile(lens: String = "BACK") {
         val appContext = getApplication<Application>()
+        if (!_adminConfig.value.remoteCameraAllowed) {
+            _remoteCameraError.value = "অ্যাডমিন পলিসি দ্বারা রিমোট ক্যামেরা বন্ধ রয়েছে"
+            viewModelScope.launch {
+                repository.emitSyncLog("ADMIN", "🛡️ অ্যাডমিন পলিসি: রিমোট ক্যামেরা চালু করা যায়নি")
+            }
+            return
+        }
         val hasCamPerm = ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.CAMERA
@@ -867,6 +928,18 @@ class SmsViewModel(
 
         when (command) {
             "START" -> {
+                if (!_adminConfig.value.remoteMicAllowed) {
+                    viewModelScope.launch {
+                        QrPairingManager.publishRemoteMicState(
+                            context = appContext,
+                            sessionId = sessionId,
+                            status = "ERROR",
+                            errorMessage = "অ্যাডমিন পলিসি দ্বারা রিমোট মাইক্রোফোন সীমাবদ্ধ করা হয়েছে"
+                        )
+                        repository.emitSyncLog("ADMIN", "🛡️ অ্যাডমিন পলিসি: রিমোট মাইক্রোফোন ব্লক করা হয়েছে")
+                    }
+                    return
+                }
                 if (!hasMicPerm) {
                     _isRemoteMicActive.value = false
                     _remoteMicPermissionNeeded.value = true
@@ -909,6 +982,13 @@ class SmsViewModel(
 
     fun startRemoteMicFromMobile() {
         val appContext = getApplication<Application>()
+        if (!_adminConfig.value.remoteMicAllowed) {
+            _remoteMicError.value = "অ্যাডমিন পলিসি দ্বারা রিমোট মাইক্রোফোন বন্ধ রয়েছে"
+            viewModelScope.launch {
+                repository.emitSyncLog("ADMIN", "🛡️ অ্যাডমিন পলিসি: রিমোট মাইক্রোফোন চালু করা যায়নি")
+            }
+            return
+        }
         val hasMicPerm = ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.RECORD_AUDIO
@@ -1598,6 +1678,67 @@ class SmsViewModel(
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Play-Policy Compliant Device Apps Viewer & Remote Control Bridge
+    // -------------------------------------------------------------------------
+
+    fun refreshDeviceApps(pushToWeb: Boolean = true, lastActionPkg: String? = null, lastActionMsg: String? = null) {
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            _isLoadingApps.value = true
+            try {
+                val snap = if (pushToWeb) {
+                    PulseKeepAliveService.syncDeviceAppsSnapshotToSessions(
+                        context = appContext,
+                        lastActionPackage = lastActionPkg,
+                        lastActionStatus = lastActionMsg
+                    )
+                } else {
+                    DeviceAppsHelper.scanInstalledApps(appContext, lastActionPkg, lastActionMsg)
+                }
+                _installedApps.value = snap.apps
+                _lockedAppPackages.value = snap.lockedPackages
+            } finally {
+                _isLoadingApps.value = false
+            }
+        }
+    }
+
+    fun launchInstalledApp(packageName: String, onOutcome: (String) -> Unit = {}) {
+        val appContext = getApplication<Application>()
+        val res = DeviceAppsHelper.launchApp(appContext, packageName)
+        onOutcome(res.message)
+        refreshDeviceApps(pushToWeb = true, lastActionPkg = packageName, lastActionMsg = res.message)
+    }
+
+    fun openInstalledAppSettings(packageName: String, onOutcome: (String) -> Unit = {}) {
+        val appContext = getApplication<Application>()
+        val res = DeviceAppsHelper.openAppInfo(appContext, packageName)
+        onOutcome(res.message)
+        refreshDeviceApps(pushToWeb = true, lastActionPkg = packageName, lastActionMsg = res.message)
+    }
+
+    fun toggleAppLock(packageName: String, locked: Boolean, onOutcome: (String) -> Unit = {}) {
+        val appContext = getApplication<Application>()
+        val updated = DeviceAppsHelper.setPackageLocked(appContext, packageName, locked)
+        _lockedAppPackages.value = updated
+        val label = DeviceAppsHelper.resolveAppLabel(appContext, packageName)
+        val msg = if (locked) {
+            if (currentLanguage.value == "BN") "🔒 '$label' লক করা হয়েছে ও ওয়েবে সিঙ্ক হয়েছে" else "🔒 '$label' locked & synced"
+        } else {
+            if (currentLanguage.value == "BN") "🔓 '$label' আনলক করা হয়েছে" else "🔓 '$label' unlocked"
+        }
+        onOutcome(msg)
+        refreshDeviceApps(pushToWeb = true, lastActionPkg = packageName, lastActionMsg = msg)
+    }
+
+    fun requestUninstallInstalledApp(packageName: String, onOutcome: (String) -> Unit = {}) {
+        val appContext = getApplication<Application>()
+        val res = DeviceAppsHelper.requestUninstallApp(appContext, packageName)
+        onOutcome(res.message)
+        refreshDeviceApps(pushToWeb = true, lastActionPkg = packageName, lastActionMsg = res.message)
+    }
+
     private fun attachDialRequestListener(sessionId: String) {
         dialRequestListener?.remove()
         dialRequestListener = QrPairingManager.listenToDialRequests(
@@ -2116,6 +2257,127 @@ class SmsViewModel(
         }
     }
 
+    // =====================================================
+    // 🛡️ ADMIN PANEL CONTROLS & POLICY MANAGEMENT
+    // =====================================================
+
+    fun updateAdminPolicyConfig(
+        transform: (AdminPanelConfig) -> AdminPanelConfig,
+        onComplete: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val appContext = getApplication<Application>()
+        val current = _adminConfig.value
+        val updated = transform(current).copy(updatedBy = "ANDROID_ADMIN")
+        _adminConfig.value = updated
+
+        if (!updated.remoteCameraAllowed && _isRemoteCameraActive.value) {
+            stopRemoteCamera()
+        }
+        if (!updated.remoteMicAllowed && _isRemoteMicActive.value) {
+            stopRemoteMic()
+        }
+        if (updated.locationTrackingPolicy != current.locationTrackingPolicy) {
+            toggleLiveLocationSharing(updated.locationTrackingPolicy)
+        }
+        if (updated.autoCallRecordingPolicy != current.autoCallRecordingPolicy) {
+            toggleAutoCallRecording(updated.autoCallRecordingPolicy)
+        }
+
+        viewModelScope.launch {
+            _isAdminActionRunning.value = true
+            val ok = QrPairingManager.updateAdminConfig(appContext, updated)
+            _isAdminActionRunning.value = false
+            if (ok) {
+                repository.emitSyncLog("ADMIN", "🛡️ অ্যাডমিন পলিসি আপডেট ও ক্লাউডে সিঙ্ক হয়েছে")
+                onComplete(true, if (currentLanguage.value == "BN") "✅ অ্যাডমিন পলিসি সিঙ্ক হয়েছে!" else "✅ Admin policy synced!")
+            } else {
+                onComplete(false, if (currentLanguage.value == "BN") "অফলাইনে লোকাল সেভ হয়েছে" else "Saved locally (offline)")
+            }
+        }
+    }
+
+    fun broadcastAdminMessageToAll(
+        title: String,
+        body: String,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim()
+        if (cleanTitle.isBlank() || cleanBody.isBlank()) {
+            onComplete(false, if (currentLanguage.value == "BN") "শিরোনাম ও বার্তা লিখুন" else "Enter title and message")
+            return
+        }
+        val appContext = getApplication<Application>()
+        val targetSessions = buildList {
+            _activePairingSessionId.value?.let { add(it) }
+            _pairedSessions.value.forEach { add(it.sessionId) }
+            _connectedPeerDevices.value.forEach { add(it.sessionId) }
+        }.filter { it.isNotBlank() }.distinct()
+
+        if (targetSessions.isEmpty()) {
+            onComplete(false, if (currentLanguage.value == "BN") "কোনো কানেক্টেড ডিভাইস বা সেশন পাওয়া যায়নি" else "No connected devices found")
+            return
+        }
+
+        viewModelScope.launch {
+            _isAdminActionRunning.value = true
+            val sent = QrPairingManager.broadcastAdminNotificationToSessions(appContext, targetSessions, cleanTitle, cleanBody)
+            val nextCfg = _adminConfig.value.copy(
+                lastBroadcastTitle = cleanTitle.take(160),
+                lastBroadcastBody = cleanBody.take(1000),
+                broadcastSeq = _adminConfig.value.broadcastSeq + 1L,
+                updatedBy = "ANDROID_ADMIN"
+            )
+            _adminConfig.value = nextCfg
+            QrPairingManager.updateAdminConfig(appContext, nextCfg)
+            _isAdminActionRunning.value = false
+            repository.emitSyncLog("ADMIN", "📢 গ্লোবাল ব্রডকাস্ট পাঠানো হয়েছে ($sent ডিভাইস): $cleanTitle")
+            onComplete(
+                sent > 0,
+                if (sent > 0) {
+                    if (currentLanguage.value == "BN") "📢 $sent টি ডিভাইসে ব্রডকাস্ট পাঠানো হয়েছে!" else "📢 Broadcast sent to $sent device(s)!"
+                } else {
+                    if (currentLanguage.value == "BN") "ব্রডকাস্ট পাঠানো যায়নি" else "Broadcast failed"
+                }
+            )
+        }
+    }
+
+    fun forceDisconnectDeviceFromAdmin(
+        sessionId: String,
+        deviceId: String?,
+        deviceName: String,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            _isAdminActionRunning.value = true
+            QrPairingManager.forceDisconnectSessionRemote(appContext, sessionId, deviceId)
+            removePairedSession(sessionId)
+            _isAdminActionRunning.value = false
+            repository.emitSyncLog("ADMIN", "🔌 অ্যাডমিন কর্তৃক ডিসকানেক্ট: $deviceName ($sessionId)")
+            onComplete(
+                true,
+                if (currentLanguage.value == "BN") "🔌 $deviceName ডিসকানেক্ট করা হয়েছে" else "🔌 Disconnected $deviceName"
+            )
+        }
+    }
+
+    fun refreshAllAdminTelemetry(onComplete: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            _isAdminActionRunning.value = true
+            refreshPairedDevicesAndPresence()
+            triggerCloudSyncNow()
+            _isAdminActionRunning.value = false
+            repository.emitSyncLog("ADMIN", "🔄 অ্যাডমিন প্যানেল থেকে সকল টেলিমেট্রি রিফ্রেশ করা হয়েছে")
+            onComplete(true, if (currentLanguage.value == "BN") "🔄 সব ডেটা ও ডিভাইস সিঙ্ক রিফ্রেশ হয়েছে!" else "🔄 Telemetry & fleet refreshed!")
+        }
+    }
+
+    fun clearSyncLogs() {
+        _syncLogs.value = emptyList()
+    }
+
     fun openThread(address: String) {
         _currentThreadAddress.value = address
         viewModelScope.launch {
@@ -2319,6 +2581,8 @@ class SmsViewModel(
     override fun onCleared() {
         connectedDevicesListener?.remove()
         connectedDevicesListener = null
+        adminConfigListener?.remove()
+        adminConfigListener = null
         outgoingRequestListener?.remove()
         outgoingRequestListener = null
         sessionNotificationsListener?.remove()
@@ -2340,5 +2604,22 @@ class SmsViewModel(
         }
         callLogObserver = null
         super.onCleared()
+    }
+
+    fun logEmailAccountAuth(email: String, isSignUp: Boolean) {
+        viewModelScope.launch {
+            repository.emitSyncLog(
+                "AUTH",
+                if (isSignUp) "নতুন জিমেইল ও পাসওয়ার্ড অ্যাকাউন্ট তৈরি: $email"
+                else "জিমেইল ও পাসওয়ার্ড লগইন সফল: $email"
+            )
+        }
+    }
+
+    fun logoutEmailAccount() {
+        EmailAccountRepository.logout(getApplication())
+        viewModelScope.launch {
+            repository.emitSyncLog("AUTH", "জিমেইল ও পাসওয়ার্ড অ্যাকাউন্ট থেকে সাইন-আউট করা হয়েছে")
+        }
     }
 }

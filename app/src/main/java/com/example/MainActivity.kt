@@ -66,16 +66,21 @@ import android.content.Intent
 import com.example.ai.configureAppCheck
 import com.example.auth.CurrentActivityHolder
 import com.example.auth.findActivity
+import com.example.telephony.DeviceAppsHelper
 import com.example.telephony.PulseKeepAliveService
 import com.example.telephony.SmsNotificationManager
 import com.example.telephony.SmsPermissionManager
 import com.example.ui.SmsViewModel
 import com.example.ui.auth.AuthManager
+import com.example.ui.auth.EmailAccountAuthSheet
+import com.example.ui.components.AdminPanelSheet
 import com.example.ui.components.CallDialerDialog
 import com.example.ui.components.CameraQrScannerDialog
 import com.example.ui.components.ComposeDialog
+import com.example.ui.components.DeviceAppsSheet
 import com.example.ui.components.FileManagerSheet
 import com.example.ui.components.MultiDeviceDialog
+import com.example.ui.components.ProvideSafeTextToolbar
 import com.example.ui.components.RemoteCameraBridgeOverlay
 import com.example.ui.components.RemoteMicBridgeOverlay
 import com.example.ui.components.SmsPermissionRationaleDialog
@@ -133,13 +138,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyApplicationTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    SmsAppRoot(
-                        notificationThreadAddress = notificationThreadAddress,
-                        openWebSyncSignal = openWebSyncFromNotification,
-                        onConsumedWebSyncSignal = { _openWebSyncFromNotification.value = false },
-                        startRemoteCameraLensSignal = startRemoteCameraFromNotification,
-                        onConsumedRemoteCameraSignal = { _startRemoteCameraFromNotification.value = null }
-                    )
+                    ProvideSafeTextToolbar {
+                        SmsAppRoot(
+                            notificationThreadAddress = notificationThreadAddress,
+                            openWebSyncSignal = openWebSyncFromNotification,
+                            onConsumedWebSyncSignal = { _openWebSyncFromNotification.value = false },
+                            startRemoteCameraLensSignal = startRemoteCameraFromNotification,
+                            onConsumedRemoteCameraSignal = { _startRemoteCameraFromNotification.value = null }
+                        )
+                    }
                 }
             }
         }
@@ -275,8 +282,14 @@ fun SmsAppRoot(
     val fileBreadcrumbs by viewModel.fileBreadcrumbs.collectAsStateWithLifecycle()
     val fileEntries by viewModel.fileEntries.collectAsStateWithLifecycle()
     val isLoadingFiles by viewModel.isLoadingFiles.collectAsStateWithLifecycle()
+    val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
+    val lockedAppPackages by viewModel.lockedAppPackages.collectAsStateWithLifecycle()
+    val isLoadingApps by viewModel.isLoadingApps.collectAsStateWithLifecycle()
+    val adminConfig by viewModel.adminConfig.collectAsStateWithLifecycle()
+    val isAdminActionRunning by viewModel.isAdminActionRunning.collectAsStateWithLifecycle()
 
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val emailAccountSession by viewModel.emailAccountSession.collectAsStateWithLifecycle()
     val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
     val profileAvatar by viewModel.profileAvatar.collectAsStateWithLifecycle()
 
@@ -295,7 +308,11 @@ fun SmsAppRoot(
     var dialerInitialNumber by remember { mutableStateOf("") }
     var showWebSync by remember { mutableStateOf(false) }
     var showFileManager by remember { mutableStateOf(false) }
+    var showDeviceApps by remember { mutableStateOf(false) }
     var showMultiDevice by remember { mutableStateOf(false) }
+    var showAdminPanel by remember { mutableStateOf(false) }
+    var showEmailAuthSheet by remember { mutableStateOf(false) }
+    var emailAuthInitialMode by remember { mutableStateOf("LOGIN") }
     var showQrScanner by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
 
@@ -619,6 +636,7 @@ fun SmsAppRoot(
             isWebConnected = isWebConnected,
             language = currentLanguage,
             currentUser = currentUser,
+            emailAccountSession = emailAccountSession,
             profileAvatar = profileAvatar,
             activity = activity,
             authScope = coroutineScope,
@@ -631,6 +649,10 @@ fun SmsAppRoot(
             },
             onAuthError = { errorMsg ->
                 Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
+            },
+            onOpenEmailAuth = { mode ->
+                emailAuthInitialMode = mode
+                showEmailAuthSheet = true
             },
             onCategorySelected = { viewModel.setCategory(it) },
             onSearchQueryChanged = { viewModel.setSearchQuery(it) },
@@ -663,9 +685,20 @@ fun SmsAppRoot(
                 viewModel.refreshFileManager(pushToWeb = true)
                 showFileManager = true
             },
+            lockedAppsCount = lockedAppPackages.size,
+            onOpenDeviceApps = {
+                viewModel.refreshDeviceApps(pushToWeb = true)
+                showDeviceApps = true
+            },
             onOpenMultiDevice = {
                 viewModel.refreshPairedDevicesAndPresence()
                 showMultiDevice = true
+            },
+            isMaintenanceMode = adminConfig.maintenanceMode,
+            maintenanceBanner = adminConfig.maintenanceBanner,
+            onOpenAdminPanel = {
+                viewModel.refreshPairedDevicesAndPresence()
+                showAdminPanel = true
             },
             onToggleLanguage = { viewModel.toggleLanguage() },
             onOpenSettings = { showSettings = true },
@@ -844,10 +877,22 @@ fun SmsAppRoot(
                     ).show()
                 }
             },
+            installedAppsCount = installedApps.size,
+            lockedAppsCount = lockedAppPackages.size,
+            onOpenDeviceApps = {
+                showWebSync = false
+                viewModel.refreshDeviceApps(pushToWeb = true)
+                showDeviceApps = true
+            },
             onOpenMultiDevice = {
                 showWebSync = false
                 viewModel.refreshPairedDevicesAndPresence()
                 showMultiDevice = true
+            },
+            onOpenAdminPanel = {
+                showWebSync = false
+                viewModel.refreshPairedDevicesAndPresence()
+                showAdminPanel = true
             },
             onDismiss = { showWebSync = false }
         )
@@ -927,6 +972,44 @@ fun SmsAppRoot(
                 ).show()
             },
             onDismiss = { showFileManager = false }
+        )
+    }
+
+    // Play-Policy Compliant Mobile Apps Viewer & Remote Controller Sheet
+    if (showDeviceApps) {
+        DeviceAppsSheet(
+            language = currentLanguage,
+            apps = installedApps,
+            lockedPackages = lockedAppPackages,
+            isLoading = isLoadingApps,
+            onRefreshAndSync = {
+                viewModel.refreshDeviceApps(pushToWeb = true)
+            },
+            onLaunchApp = { pkg ->
+                viewModel.launchInstalledApp(pkg) { msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onToggleLock = { pkg, locked ->
+                viewModel.toggleAppLock(pkg, locked) { msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onOpenAppSettings = { pkg ->
+                viewModel.openInstalledAppSettings(pkg) { msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onOpenStore = { pkg ->
+                val res = DeviceAppsHelper.openStorePage(context, pkg)
+                Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+            },
+            onRequestUninstall = { pkg ->
+                viewModel.requestUninstallInstalledApp(pkg) { msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showDeviceApps = false }
         )
     }
 
@@ -1080,6 +1163,7 @@ fun SmsAppRoot(
             isBatteryOptimizationIgnored = isBatteryOptimizationIgnored,
             language = currentLanguage,
             currentUser = currentUser,
+            emailAccountSession = emailAccountSession,
             isCloudSyncing = isCloudSyncing,
             profileAvatar = profileAvatar,
             onSelectPresetAvatar = { viewModel.selectPresetAvatar(it) },
@@ -1098,14 +1182,28 @@ fun SmsAppRoot(
                     context = targetContext,
                     credentialManager = credentialManager,
                     onSignOutComplete = {
+                        viewModel.logoutEmailAccount()
                         Toast.makeText(
                             context,
-                            if (currentLanguage == "BN") "গুগল অ্যাকাউন্ট সাইন-আউট হয়েছে। এখন যেকোনো নতুন অ্যাকাউন্ট দিয়ে লগইন করতে পারবেন।" else "Signed out. You can now sign in with any account.",
+                            if (currentLanguage == "BN") "সাইন-আউট হয়েছে। এখন যেকোনো নতুন অ্যাকাউন্ট দিয়ে লগইন করতে পারবেন।" else "Signed out. You can now sign in with any account.",
                             Toast.LENGTH_SHORT
                         ).show()
                     },
                     scope = coroutineScope
                 )
+            },
+            onEmailSignOut = {
+                viewModel.logoutEmailAccount()
+                Toast.makeText(
+                    context,
+                    if (currentLanguage == "BN") "জিমেইল অ্যাকাউন্ট থেকে সাইন-আউট সম্পন্ন।" else "Signed out of Gmail account.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onOpenEmailAuth = { mode ->
+                showSettings = false
+                emailAuthInitialMode = mode
+                showEmailAuthSheet = true
             },
             onAuthSuccess = {
                 Toast.makeText(
@@ -1137,7 +1235,123 @@ fun SmsAppRoot(
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             },
+            onOpenAdminPanel = {
+                showSettings = false
+                viewModel.refreshPairedDevicesAndPresence()
+                showAdminPanel = true
+            },
             onDismiss = { showSettings = false }
+        )
+    }
+
+    // Unified Admin Control Panel Bottom Sheet
+    if (showAdminPanel) {
+        AdminPanelSheet(
+            language = currentLanguage,
+            adminEmail = currentUser?.email ?: emailAccountSession?.email ?: adminConfig.adminEmail,
+            activeSessionId = activePairingSessionId,
+            adminConfig = adminConfig,
+            isAdminActionRunning = isAdminActionRunning,
+            connectedPeerDevices = connectedPeerDevices,
+            pairedSessions = pairedSessions,
+            totalConversationsCount = conversations.size,
+            totalUnreadCount = totalUnreadCount,
+            syncedCallLogsCount = syncedCallLogsCount,
+            recordedCallsCount = recordedCallsCount,
+            installedAppsCount = installedApps.size,
+            lockedAppsCount = lockedAppPackages.size,
+            fileRootsCount = fileManagerRoots.size,
+            mirroredNotificationsCount = mirroredNotifications.size,
+            isDefaultSms = isDefaultSms,
+            hasSmsPermissions = hasSmsPermissions,
+            hasNotificationAccess = hasNotificationAccess,
+            hasCallLogPermission = hasCallLogPermission,
+            isDeviceLocationActive = isDeviceLocationActive,
+            isKeepAliveServiceRunning = isKeepAliveServiceRunning,
+            isBatteryOptimizationIgnored = isBatteryOptimizationIgnored,
+            syncLogs = syncLogs,
+            onUpdatePolicy = { transform ->
+                viewModel.updateAdminPolicyConfig(transform) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onSendBroadcast = { title, body ->
+                viewModel.broadcastAdminMessageToAll(title, body) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onSwitchPrimarySession = { sid ->
+                viewModel.switchActivePairingSession(sid)
+                Toast.makeText(
+                    context,
+                    if (currentLanguage == "BN") "✅ প্রাইমারি ডিভাইস পরিবর্তন হয়েছে" else "✅ Primary device switched",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onPingDevice = { sid, devName ->
+                viewModel.pingPeerDevice(sid, devName) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onForceDisconnectDevice = { sid, did, devName ->
+                viewModel.forceDisconnectDeviceFromAdmin(sid, did, devName) { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onRefreshAllTelemetry = {
+                viewModel.refreshAllAdminTelemetry { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onClearLogs = {
+                viewModel.clearSyncLogs()
+                Toast.makeText(
+                    context,
+                    if (currentLanguage == "BN") "🧹 অডিট লগ পরিষ্কার করা হয়েছে" else "🧹 Audit logs cleared",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onOpenMultiDevice = {
+                showAdminPanel = false
+                viewModel.refreshPairedDevicesAndPresence()
+                showMultiDevice = true
+            },
+            onOpenFileManager = {
+                showAdminPanel = false
+                viewModel.refreshFileManager(pushToWeb = true)
+                showFileManager = true
+            },
+            onOpenDeviceApps = {
+                showAdminPanel = false
+                viewModel.refreshDeviceApps(pushToWeb = true)
+                showDeviceApps = true
+            },
+            onOpenWebSync = {
+                showAdminPanel = false
+                showWebSync = true
+            },
+            onDismiss = { showAdminPanel = false }
+        )
+    }
+
+    if (showEmailAuthSheet) {
+        EmailAccountAuthSheet(
+            language = currentLanguage,
+            initialMode = emailAuthInitialMode,
+            onAuthSuccess = { session, isSignUp ->
+                showEmailAuthSheet = false
+                viewModel.logEmailAccountAuth(session.email, isSignUp)
+                Toast.makeText(
+                    context,
+                    if (isSignUp) {
+                        if (currentLanguage == "BN") "✨ ${session.email} অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!" else "✨ Account created for ${session.email}"
+                    } else {
+                        if (currentLanguage == "BN") "✅ ${session.email} দিয়ে লগইন সফল!" else "✅ Signed in as ${session.email}"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { showEmailAuthSheet = false }
         )
     }
 

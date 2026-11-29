@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.hardware.camera2.CaptureRequest
 import android.util.Log
 import android.util.Size
 import android.view.MotionEvent
@@ -9,11 +10,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.MeteringPoint
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -22,13 +28,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +51,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +59,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
@@ -55,6 +67,7 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +83,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,9 +92,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -100,9 +118,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 private const val TAG = "CameraQrScanner"
 
+@OptIn(ExperimentalCamera2Interop::class)
 @Composable
 fun CameraQrScannerDialog(
     activity: ComponentActivity? = null,
@@ -113,6 +133,7 @@ fun CameraQrScannerDialog(
     val context = LocalContext.current
     val fallbackLifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
 
     // Safely resolve the host ComponentActivity for CameraX lifecycle binding
     val hostActivity = remember(context, activity) {
@@ -143,13 +164,130 @@ fun CameraQrScannerDialog(
     var isFlashOn by remember { mutableStateOf(false) }
     var useFrontCamera by remember { mutableStateOf(false) }
     var cameraControl by remember { mutableStateOf<Camera?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var isProcessingPairing by remember { mutableStateOf(false) }
     var pairingSuccessDetails by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showManualCodeEntry by remember { mutableStateOf(false) }
     var manualCodeInput by remember { mutableStateOf("") }
     var cameraErrorMessage by remember { mutableStateOf<String?>(null) }
     var pairingErrorMessage by remember { mutableStateOf<String?>(null) }
-    var cameraRetryTrigger by remember { mutableStateOf(0) }
+    var cameraRetryTrigger by remember { mutableIntStateOf(0) }
+
+    // Smart Auto-Focus & Zoom States
+    var isAutoFocusEnabled by remember { mutableStateOf(true) }
+    var focusStateLabel by remember { mutableStateOf("SCANNING") } // "SCANNING", "FOCUSING", "LOCKED", "MANUAL"
+    var focusReticleOffset by remember { mutableStateOf<Offset?>(null) }
+    var focusReticleLocked by remember { mutableStateOf(false) }
+    var focusReticleTriggerId by remember { mutableIntStateOf(0) }
+    var lastUserFocusTimestampMs by remember { mutableLongStateOf(0L) }
+    var zoomRatioSelected by remember { mutableStateOf(1.0f) }
+
+    fun performFocusAtPoint(
+        cam: Camera?,
+        point: MeteringPoint?,
+        showReticleAt: Offset? = null,
+        isUserTap: Boolean = false
+    ) {
+        val activeCam = cam ?: return
+        val activePoint = point ?: return
+        try {
+            val action = FocusMeteringAction.Builder(
+                activePoint,
+                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+            )
+                .setAutoCancelDuration(if (isUserTap) 4 else 3, TimeUnit.SECONDS)
+                .build()
+
+            if (!activeCam.cameraInfo.isFocusMeteringSupported(action)) {
+                return
+            }
+            if (isUserTap) {
+                lastUserFocusTimestampMs = System.currentTimeMillis()
+            }
+            if (showReticleAt != null) {
+                focusReticleOffset = showReticleAt
+                focusReticleLocked = false
+                focusReticleTriggerId++
+            }
+            focusStateLabel = "FOCUSING"
+
+            val future = activeCam.cameraControl.startFocusAndMetering(action)
+            future.addListener({
+                try {
+                    val result = future.get()
+                    if (result.isFocusSuccessful) {
+                        focusReticleLocked = true
+                        focusStateLabel = "LOCKED"
+                    } else {
+                        focusReticleLocked = false
+                        focusStateLabel = if (isAutoFocusEnabled) "SCANNING" else "MANUAL"
+                    }
+                } catch (_: Throwable) {
+                    focusStateLabel = if (isAutoFocusEnabled) "SCANNING" else "MANUAL"
+                }
+            }, ContextCompat.getMainExecutor(context))
+        } catch (_: Throwable) {
+            // Keep preview smooth if hardware declines AF call mid-transition
+        }
+    }
+
+    fun triggerCenterAutoFocus(showReticle: Boolean = false) {
+        val cam = cameraControl ?: return
+        val pv = previewViewRef
+        val point = if (pv != null && pv.width > 0 && pv.height > 0) {
+            pv.meteringPointFactory.createPoint(pv.width / 2f, pv.height / 2f)
+        } else {
+            SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
+        }
+        val reticlePt = if (showReticle && pv != null && pv.width > 0 && pv.height > 0) {
+            Offset(pv.width / 2f, pv.height / 2f)
+        } else null
+        performFocusAtPoint(cam, point, showReticleAt = reticlePt, isUserTap = showReticle)
+    }
+
+    // Apply zoom ratio cleanly clamped to device camera bounds
+    LaunchedEffect(cameraControl, zoomRatioSelected) {
+        val cam = cameraControl ?: return@LaunchedEffect
+        try {
+            val zState = cam.cameraInfo.zoomState.value
+            val minZ = zState?.minZoomRatio ?: 1.0f
+            val maxZ = zState?.maxZoomRatio ?: 4.0f
+            val clamped = zoomRatioSelected.coerceIn(minZ, maxZ)
+            cam.cameraControl.setZoomRatio(clamped)
+        } catch (_: Throwable) {}
+    }
+
+    // Auto-hide tap reticle cleanly after lock
+    LaunchedEffect(focusReticleTriggerId) {
+        if (focusReticleTriggerId > 0) {
+            val id = focusReticleTriggerId
+            delay(1300)
+            if (focusReticleTriggerId == id) {
+                focusReticleOffset = null
+            }
+        }
+    }
+
+    // Continuous center auto-focus loop for quick & reliable laptop/phone screen QR reading
+    LaunchedEffect(cameraControl, isAutoFocusEnabled, useFrontCamera, isProcessingPairing, pairingSuccessDetails) {
+        val cam = cameraControl ?: return@LaunchedEffect
+        if (isProcessingPairing || pairingSuccessDetails != null) return@LaunchedEffect
+        if (!isAutoFocusEnabled) {
+            focusStateLabel = "MANUAL"
+            return@LaunchedEffect
+        }
+        // Initial fast lock immediately after camera opens
+        delay(220)
+        triggerCenterAutoFocus(showReticle = false)
+
+        while (isAutoFocusEnabled && !isProcessingPairing && pairingSuccessDetails == null) {
+            delay(2500)
+            val elapsedSinceTap = System.currentTimeMillis() - lastUserFocusTimestampMs
+            if (elapsedSinceTap > 3800L) {
+                triggerCenterAutoFocus(showReticle = false)
+            }
+        }
+    }
 
     // Laser Animation Transition
     val infiniteTransition = rememberInfiniteTransition(label = "laser")
@@ -157,7 +295,7 @@ fun CameraQrScannerDialog(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "laser_y"
@@ -200,6 +338,7 @@ fun CameraQrScannerDialog(
             dismissOnClickOutside = false
         )
     ) {
+        ProvideSafeTextToolbar {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = Color.Black
@@ -358,29 +497,13 @@ fun CameraQrScannerDialog(
                         }
                     }
                 } else {
-                    // Live Camera View using CameraX with TextureView (COMPATIBLE mode)
+                    // Live Camera View using CameraX with TextureView (COMPATIBLE mode) + Continuous AF
                     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
                     var activeAnalyzerRef by remember { mutableStateOf<QrCodeAnalyzer?>(null) }
                     val localAnalyzer = remember(cameraRetryTrigger, useFrontCamera) {
                         QrCodeAnalyzer { scannedQr ->
                             handleQrScanned(scannedQr, activeAnalyzerRef)
                         }.also { activeAnalyzerRef = it }
-                    }
-
-                    // Periodic gentle center auto-focus so laptop/monitor QR stays sharp
-                    LaunchedEffect(cameraControl) {
-                        val cam = cameraControl ?: return@LaunchedEffect
-                        while (true) {
-                            delay(2200)
-                            try {
-                                val factory = androidx.camera.core.SurfaceOrientedMeteringPointFactory(1f, 1f)
-                                val action = FocusMeteringAction.Builder(
-                                    factory.createPoint(0.5f, 0.5f),
-                                    FocusMeteringAction.FLAG_AF
-                                ).setAutoCancelDuration(2, TimeUnit.SECONDS).build()
-                                cam.cameraControl.startFocusAndMetering(action)
-                            } catch (_: Throwable) {}
-                        }
                     }
 
                     key(cameraRetryTrigger, useFrontCamera) {
@@ -392,25 +515,39 @@ fun CameraQrScannerDialog(
                                     scaleType = PreviewView.ScaleType.FILL_CENTER
                                     setOnTouchListener { view, event ->
                                         if (event.action == MotionEvent.ACTION_UP) {
-                                            try {
-                                                val point = meteringPointFactory.createPoint(event.x, event.y)
-                                                val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
-                                                    .setAutoCancelDuration(3, TimeUnit.SECONDS)
-                                                    .build()
-                                                cameraControl?.cameraControl?.startFocusAndMetering(action)
-                                            } catch (_: Throwable) {}
+                                            val point = meteringPointFactory.createPoint(event.x, event.y)
+                                            performFocusAtPoint(
+                                                cam = cameraControl,
+                                                point = point,
+                                                showReticleAt = Offset(event.x, event.y),
+                                                isUserTap = true
+                                            )
                                             view.performClick()
                                         }
                                         true
                                     }
                                 }
+                                previewViewRef = previewView
 
                                 try {
                                     val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                                     cameraProviderFuture.addListener({
                                         try {
                                             val cameraProvider = cameraProviderFuture.get()
-                                            val preview = Preview.Builder().build().also {
+                                            val previewBuilder = Preview.Builder()
+                                            try {
+                                                Camera2Interop.Extender(previewBuilder)
+                                                    .setCaptureRequestOption(
+                                                        CaptureRequest.CONTROL_AF_MODE,
+                                                        CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                                                    )
+                                                    .setCaptureRequestOption(
+                                                        CaptureRequest.CONTROL_AE_MODE,
+                                                        CaptureRequest.CONTROL_AE_MODE_ON
+                                                    )
+                                            } catch (_: Throwable) {}
+
+                                            val preview = previewBuilder.build().also {
                                                 it.setSurfaceProvider(previewView.surfaceProvider)
                                             }
 
@@ -423,13 +560,24 @@ fun CameraQrScannerDialog(
                                                 )
                                                 .build()
 
-                                            val imageAnalysis = ImageAnalysis.Builder()
+                                            val analysisBuilder = ImageAnalysis.Builder()
                                                 .setResolutionSelector(resolutionSelector)
                                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                                .build()
-                                                .also {
-                                                    it.setAnalyzer(cameraExecutor, localAnalyzer)
-                                                }
+                                            try {
+                                                Camera2Interop.Extender(analysisBuilder)
+                                                    .setCaptureRequestOption(
+                                                        CaptureRequest.CONTROL_AF_MODE,
+                                                        CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                                                    )
+                                                    .setCaptureRequestOption(
+                                                        CaptureRequest.CONTROL_AE_MODE,
+                                                        CaptureRequest.CONTROL_AE_MODE_ON
+                                                    )
+                                            } catch (_: Throwable) {}
+
+                                            val imageAnalysis = analysisBuilder.build().also {
+                                                it.setAnalyzer(cameraExecutor, localAnalyzer)
+                                            }
 
                                             val cameraSelector = if (useFrontCamera) {
                                                 CameraSelector.DEFAULT_FRONT_CAMERA
@@ -445,14 +593,7 @@ fun CameraQrScannerDialog(
                                                 imageAnalysis
                                             )
                                             cameraControl = boundCamera
-                                            try {
-                                                val factory = androidx.camera.core.SurfaceOrientedMeteringPointFactory(1f, 1f)
-                                                val focusAction = FocusMeteringAction.Builder(
-                                                    factory.createPoint(0.5f, 0.5f),
-                                                    FocusMeteringAction.FLAG_AF
-                                                ).setAutoCancelDuration(2, TimeUnit.SECONDS).build()
-                                                boundCamera.cameraControl.startFocusAndMetering(focusAction)
-                                            } catch (_: Throwable) {}
+                                            triggerCenterAutoFocus(showReticle = false)
                                         } catch (t: Throwable) {
                                             Log.e(TAG, "Failed inside cameraProviderFuture listener", t)
                                             cameraErrorMessage = t.localizedMessage ?: "Camera init error"
@@ -487,16 +628,21 @@ fun CameraQrScannerDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.45f))
+                            .background(Color.Black.copy(alpha = 0.42f))
                     )
 
                     // Viewfinder Box in Center
+                    val viewfinderColor = when (focusStateLabel) {
+                        "LOCKED" -> Color(0xFF10B981)
+                        "FOCUSING" -> Color(0xFFFACC15)
+                        else -> Color(0xFF38BDF8)
+                    }
                     Box(
                         modifier = Modifier
                             .size(260.dp)
                             .align(Alignment.Center)
                             .clip(RoundedCornerShape(20.dp))
-                            .border(2.dp, Color(0xFF38BDF8), RoundedCornerShape(20.dp))
+                            .border(2.dp, viewfinderColor, RoundedCornerShape(20.dp))
                             .background(Color.Transparent)
                             .testTag("camera_viewfinder_box")
                     ) {
@@ -511,9 +657,9 @@ fun CameraQrScannerDialog(
                                         Brush.horizontalGradient(
                                             listOf(
                                                 Color.Transparent,
-                                                Color(0xFF38BDF8),
+                                                viewfinderColor,
                                                 Color(0xFF00E5FF),
-                                                Color(0xFF38BDF8),
+                                                viewfinderColor,
                                                 Color.Transparent
                                             )
                                         )
@@ -522,10 +668,82 @@ fun CameraQrScannerDialog(
                         }
 
                         // Viewfinder Corner Accents
-                        Box(modifier = Modifier.size(24.dp).align(Alignment.TopStart).border(3.dp, Color(0xFF00E5FF), RoundedCornerShape(topStart = 16.dp)))
-                        Box(modifier = Modifier.size(24.dp).align(Alignment.TopEnd).border(3.dp, Color(0xFF00E5FF), RoundedCornerShape(topEnd = 16.dp)))
-                        Box(modifier = Modifier.size(24.dp).align(Alignment.BottomStart).border(3.dp, Color(0xFF00E5FF), RoundedCornerShape(bottomStart = 16.dp)))
-                        Box(modifier = Modifier.size(24.dp).align(Alignment.BottomEnd).border(3.dp, Color(0xFF00E5FF), RoundedCornerShape(bottomEnd = 16.dp)))
+                        Box(modifier = Modifier.size(24.dp).align(Alignment.TopStart).border(3.dp, viewfinderColor, RoundedCornerShape(topStart = 16.dp)))
+                        Box(modifier = Modifier.size(24.dp).align(Alignment.TopEnd).border(3.dp, viewfinderColor, RoundedCornerShape(topEnd = 16.dp)))
+                        Box(modifier = Modifier.size(24.dp).align(Alignment.BottomStart).border(3.dp, viewfinderColor, RoundedCornerShape(bottomStart = 16.dp)))
+                        Box(modifier = Modifier.size(24.dp).align(Alignment.BottomEnd).border(3.dp, viewfinderColor, RoundedCornerShape(bottomEnd = 16.dp)))
+
+                        // Live Auto-Focus Indicator Pill inside top of Viewfinder
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 8.dp)
+                                .testTag("qr_focus_status_badge")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(viewfinderColor)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = when (focusStateLabel) {
+                                        "LOCKED" -> if (language == "BN") "ফোকাস লক ✓" else "Focus Locked ✓"
+                                        "FOCUSING" -> if (language == "BN") "অটো-ফোকাস হচ্ছে..." else "Auto-focusing..."
+                                        "MANUAL" -> if (language == "BN") "ম্যানুয়াল ফোকাস (ট্যাপ করুন)" else "Manual Focus (Tap)"
+                                        else -> if (language == "BN") "অটো-ফোকাস চালু" else "Auto-Focus ON"
+                                    },
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    // Tap-to-Focus Animated Reticle Ring
+                    AnimatedVisibility(
+                        visible = focusReticleOffset != null,
+                        enter = fadeIn(tween(150)) + scaleIn(initialScale = 1.35f),
+                        exit = fadeOut(tween(220))
+                    ) {
+                        focusReticleOffset?.let { pt ->
+                            val ringSizePx = with(density) { 64.dp.toPx() }
+                            val ringScale by animateFloatAsState(
+                                targetValue = if (focusReticleLocked) 0.86f else 1.0f,
+                                animationSpec = spring(),
+                                label = "focus_ring_scale"
+                            )
+                            val ringColor = if (focusReticleLocked) Color(0xFF10B981) else Color(0xFFFACC15)
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        IntOffset(
+                                            (pt.x - ringSizePx / 2f).roundToInt(),
+                                            (pt.y - ringSizePx / 2f).roundToInt()
+                                        )
+                                    }
+                                    .size(64.dp)
+                                    .scale(ringScale)
+                                    .border(2.dp, ringColor, CircleShape)
+                                    .padding(18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(ringColor)
+                                )
+                            }
+                        }
                     }
 
                     // Pairing in Progress Spinner Overlay
@@ -599,11 +817,12 @@ fun CameraQrScannerDialog(
                     }
                 }
 
-                // Top Floating Control Bar
+                // Top Floating Control Bar (Close, Auto-Focus Toggle/Refocus, Zoom, Flash, Switch)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 24.dp)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                         .align(Alignment.TopCenter),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -611,16 +830,94 @@ fun CameraQrScannerDialog(
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f))
+                            .background(Color.Black.copy(alpha = 0.65f))
                             .testTag("close_qr_scanner_button")
                     ) {
                         Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Flashlight Toggle
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         if (hasCameraPermission && cameraErrorMessage == null) {
+                            // Auto-Focus Trigger / Toggle Pill
+                            Surface(
+                                color = if (isAutoFocusEnabled) Color(0xFF0EA5E9).copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .clickable {
+                                        if (isAutoFocusEnabled) {
+                                            triggerCenterAutoFocus(showReticle = true)
+                                        } else {
+                                            isAutoFocusEnabled = true
+                                            triggerCenterAutoFocus(showReticle = true)
+                                        }
+                                    }
+                                    .testTag("qr_autofocus_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CenterFocusStrong,
+                                        contentDescription = if (language == "BN") "অটো-ফোকাস" else "Auto-Focus",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (language == "BN") "AF ফোকাস" else "AF",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // Quick Zoom Toggle (1.0x -> 1.5x -> 2.0x) for small monitor QR codes
+                            Surface(
+                                color = if (zoomRatioSelected > 1.0f) Color(0xFF10B981).copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .clickable {
+                                        zoomRatioSelected = when {
+                                            zoomRatioSelected < 1.4f -> 1.5f
+                                            zoomRatioSelected < 1.9f -> 2.0f
+                                            else -> 1.0f
+                                        }
+                                        triggerCenterAutoFocus(showReticle = false)
+                                    }
+                                    .testTag("qr_zoom_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ZoomIn,
+                                        contentDescription = "Zoom",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "${zoomRatioSelected}x",
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // Flashlight Toggle
                             IconButton(
                                 onClick = {
                                     try {
@@ -630,8 +927,9 @@ fun CameraQrScannerDialog(
                                     } catch (_: Throwable) {}
                                 },
                                 modifier = Modifier
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(if (isFlashOn) Color(0xFFF59E0B) else Color.Black.copy(alpha = 0.6f))
+                                    .background(if (isFlashOn) Color(0xFFF59E0B) else Color.Black.copy(alpha = 0.65f))
                                     .testTag("toggle_torch_button")
                             ) {
                                 Icon(
@@ -645,11 +943,13 @@ fun CameraQrScannerDialog(
                             IconButton(
                                 onClick = {
                                     useFrontCamera = !useFrontCamera
+                                    zoomRatioSelected = 1.0f
                                     cameraRetryTrigger++
                                 },
                                 modifier = Modifier
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.6f))
+                                    .background(Color.Black.copy(alpha = 0.65f))
                                     .testTag("switch_camera_button")
                             ) {
                                 Icon(
@@ -700,8 +1000,8 @@ fun CameraQrScannerDialog(
 
                     Text(
                         text = if (language == "BN")
-                            "ক্যামেরা ধরার সাথে সাথে এক চান্সে ব্রাউজারে স্ক্রিন কানেক্টেড হবে"
-                        else "Automatically pairs and connects web screen upon scan",
+                            "অটো-ফোকাস চালু আছে — স্ক্রিনে ট্যাপ করেও দ্রুত ফোকাস করতে পারবেন"
+                        else "Auto-focus enabled — or tap anywhere on preview to focus instantly",
                         color = Color(0xFF94A3B8),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center
@@ -713,7 +1013,7 @@ fun CameraQrScannerDialog(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 12.dp)
+                                .padding(top = 10.dp, bottom = 4.dp)
                                 .testTag("qr_pairing_error_banner")
                         ) {
                             Text(
@@ -800,6 +1100,7 @@ fun CameraQrScannerDialog(
                     }
                 }
             }
+        }
         }
     }
 }

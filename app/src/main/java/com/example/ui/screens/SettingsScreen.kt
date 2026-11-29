@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.auth.EmailAccountSession
 import com.example.data.repository.ProfileAvatarManager
 import com.example.data.repository.ProfileAvatarSelection
 import com.example.ui.auth.GoogleSignInButton
@@ -72,6 +74,7 @@ import com.example.ui.auth.GoogleUserProfileCard
 import com.example.ui.components.NotificationAccessGuideDialog
 import com.example.ui.components.ProfileAvatarImage
 import com.example.ui.components.ProfileAvatarPickerDialog
+import com.example.ui.components.ProvideSafeTextToolbar
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CoroutineScope
 
@@ -89,6 +92,7 @@ fun SettingsScreen(
     isBatteryOptimizationIgnored: Boolean = false,
     language: String,
     currentUser: FirebaseUser?,
+    emailAccountSession: EmailAccountSession? = null,
     isCloudSyncing: Boolean,
     profileAvatar: ProfileAvatarSelection = ProfileAvatarSelection.DefaultInitials,
     onSelectPresetAvatar: (String) -> Unit = {},
@@ -102,6 +106,8 @@ fun SettingsScreen(
     onOpenBatteryOptimizationSettings: () -> Unit = {},
     onTriggerCloudSync: () -> Unit,
     onSignOut: () -> Unit,
+    onEmailSignOut: () -> Unit = {},
+    onOpenEmailAuth: (String) -> Unit = {},
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     onOpenQrScanner: () -> Unit = {},
@@ -109,6 +115,7 @@ fun SettingsScreen(
     onOpenNotificationAccessSettings: () -> Unit = {},
     onOpenAppInfoSettings: () -> Unit = {},
     onSendSimultaneousTestNotification: () -> Unit = {},
+    onOpenAdminPanel: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -127,6 +134,7 @@ fun SettingsScreen(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        ProvideSafeTextToolbar {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -148,6 +156,73 @@ fun SettingsScreen(
 
                 IconButton(onClick = onDismiss) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Admin Command Center Card
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF59E0B).copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AdminPanelSettings,
+                                contentDescription = null,
+                                tint = Color(0xFFFBBF24)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = if (language == "BN") "অ্যাডমিন কন্ট্রোল প্যানেল" else "Admin Command Center",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (language == "BN") "ডিভাইস ফ্লিট, পলিসি, ব্রডকাস্ট ও লগ" else "Fleet, policies, broadcast & audit logs",
+                                fontSize = 11.sp,
+                                color = Color(0xFF94A3B8)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onOpenAdminPanel,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_open_admin_panel_btn")
+                    ) {
+                        Text(
+                            text = if (language == "BN") "খুলুন" else "Open",
+                            color = Color(0xFF0F172A),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
 
@@ -255,6 +330,55 @@ fun SettingsScreen(
                     onEditAvatar = { showAvatarPicker = true }
                 )
             } else {
+                if (emailAccountSession != null) {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = emailAccountSession.displayName,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 15.sp
+                                    )
+                                    Text(
+                                        text = emailAccountSession.email,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (language == "BN") "📧 জিমেইল ও পাসওয়ার্ড অ্যাকাউন্ট সক্রিয়" else "📧 Gmail & Password Account Active",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onEmailSignOut,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_email_sign_out_btn")
+                                ) {
+                                    Text(if (language == "BN") "সাইন-আউট" else "Sign Out", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
@@ -283,21 +407,63 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = if (language == "BN") "যেকোনো গুগল অ্যাকাউন্ট দিয়ে সাইন-ইন করুন" else "Sign in with Any Google Account",
+                                    text = if (emailAccountSession != null) {
+                                        if (language == "BN") "গুগল ক্লাউড সিঙ্ক যুক্ত করুন (ঐচ্ছিক)" else "Link Google Cloud Sync (Optional)"
+                                    } else {
+                                        if (language == "BN") "অ্যাকাউন্ট লগইন বা তৈরি করুন" else "Sign In or Create Account"
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = if (language == "BN") "রিয়েল-টাইম ক্লাউড ব্যাকআপ ও ওয়েব মেসেঞ্জারে এসএমএস দেখতে আপনার ফোনের যেকোনো গুগল অ্যাকাউন্ট নির্বাচন করুন"
-                                    else "Select any Google account on this device or add a new one to sync SMS in real time",
+                                    text = if (language == "BN") "জিমেইল ও পাসওয়ার্ড দিয়ে নতুন অ্যাকাউন্ট খুলুন অথবা Google দিয়ে সাইন-ইন করুন"
+                                    else "Create an account with Gmail & Password or sign in with any Google account",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onOpenEmailAuth("LOGIN") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_email_login_btn")
+                            ) {
+                                Text(
+                                    text = if (language == "BN") "🔑 জিমেইল লগইন" else "🔑 Gmail Login",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenEmailAuth("SIGNUP") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_email_signup_btn")
+                            ) {
+                                Text(
+                                    text = if (language == "BN") "✨ অ্যাকাউন্ট তৈরি" else "✨ Create Account",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         GoogleSignInButton(
                             activity = activity,
@@ -812,6 +978,7 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
         }
     }
 

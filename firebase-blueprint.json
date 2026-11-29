@@ -301,6 +301,31 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["updatedAt"]
+    },
+    "RemoteDeviceAppsState": {
+      "title": "RemoteDeviceAppsState",
+      "description": "Installed launcher apps list and remote app control bridge between Website and Mobile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "command": { "type": "string", "enum": ["NONE", "REFRESH_APPS", "LAUNCH_APP", "OPEN_APP_INFO", "OPEN_STORE", "UNINSTALL_REQUEST", "LOCK_APP", "UNLOCK_APP", "OPEN_URL"] },
+        "commandSeq": { "type": "integer" },
+        "targetPackage": { "type": "string" },
+        "targetUrl": { "type": "string" },
+        "lockedPackagesJson": { "type": "string" },
+        "status": { "type": "string", "enum": ["IDLE", "LOADING", "READY", "ACTION_DONE", "LOCKED_BLOCKED", "ERROR"] },
+        "appsJson": { "type": "string" },
+        "totalApps": { "type": "integer" },
+        "userAppsCount": { "type": "integer" },
+        "systemAppsCount": { "type": "integer" },
+        "lockedCount": { "type": "integer" },
+        "lastActionPackage": { "type": "string" },
+        "lastActionStatus": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
     }
   },
   "firestore": {
@@ -369,6 +394,12 @@
         "$ref": "#/entities/RemoteFileManagerState"
       },
       "description": "Remote file manager directory state (live) and on-demand file preview/transfer payload (transfer)"
+    },
+    "/pairing_sessions/{sessionId}/apps/{appDocId}": {
+      "schema": {
+        "$ref": "#/entities/RemoteDeviceAppsState"
+      },
+      "description": "Installed device apps inventory and remote app control actions (live)"
     }
   }
 }

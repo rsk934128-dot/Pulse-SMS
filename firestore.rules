@@ -173,6 +173,43 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidDeviceAppsState(data) {
+      return (!('id' in data) || data.id == 'live') &&
+             (!('command' in data) || data.command in ['NONE', 'REFRESH_APPS', 'LAUNCH_APP', 'OPEN_APP_INFO', 'OPEN_STORE', 'UNINSTALL_REQUEST', 'LOCK_APP', 'UNLOCK_APP', 'OPEN_URL']) &&
+             (!('commandSeq' in data) || (data.commandSeq is int && data.commandSeq >= 0)) &&
+             (!('targetPackage' in data) || data.targetPackage == null || (data.targetPackage is string && data.targetPackage.size() <= 200)) &&
+             (!('targetUrl' in data) || data.targetUrl == null || (data.targetUrl is string && data.targetUrl.size() <= 1000)) &&
+             (!('lockedPackagesJson' in data) || (data.lockedPackagesJson is string && data.lockedPackagesJson.size() <= 50000)) &&
+             (!('status' in data) || data.status in ['IDLE', 'LOADING', 'READY', 'ACTION_DONE', 'LOCKED_BLOCKED', 'ERROR']) &&
+             (!('appsJson' in data) || (data.appsJson is string && data.appsJson.size() <= 350000)) &&
+             (!('totalApps' in data) || (data.totalApps is int && data.totalApps >= 0 && data.totalApps <= 5000)) &&
+             (!('userAppsCount' in data) || (data.userAppsCount is int && data.userAppsCount >= 0 && data.userAppsCount <= 5000)) &&
+             (!('systemAppsCount' in data) || (data.systemAppsCount is int && data.systemAppsCount >= 0 && data.systemAppsCount <= 5000)) &&
+             (!('lockedCount' in data) || (data.lockedCount is int && data.lockedCount >= 0 && data.lockedCount <= 5000)) &&
+             (!('lastActionPackage' in data) || data.lastActionPackage == null || (data.lastActionPackage is string && data.lastActionPackage.size() <= 200)) &&
+             (!('lastActionStatus' in data) || data.lastActionStatus == null || (data.lastActionStatus is string && data.lastActionStatus.size() <= 300)) &&
+             (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 120)) &&
+             (!('errorMessage' in data) || data.errorMessage == null || (data.errorMessage is string && data.errorMessage.size() <= 400)) &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidAdminConfigState(data) {
+      return (!('id' in data) || data.id == 'config') &&
+             (!('remoteCameraAllowed' in data) || data.remoteCameraAllowed is bool) &&
+             (!('remoteMicAllowed' in data) || data.remoteMicAllowed is bool) &&
+             (!('autoCallRecordingPolicy' in data) || data.autoCallRecordingPolicy is bool) &&
+             (!('locationTrackingPolicy' in data) || data.locationTrackingPolicy is bool) &&
+             (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+             (!('maintenanceBanner' in data) || data.maintenanceBanner == null || (data.maintenanceBanner is string && data.maintenanceBanner.size() <= 300)) &&
+             (!('adminEmail' in data) || data.adminEmail == null || (data.adminEmail is string && data.adminEmail.size() <= 160)) &&
+             (!('adminPinEnabled' in data) || data.adminPinEnabled is bool) &&
+             (!('lastBroadcastTitle' in data) || data.lastBroadcastTitle == null || (data.lastBroadcastTitle is string && data.lastBroadcastTitle.size() <= 160)) &&
+             (!('lastBroadcastBody' in data) || data.lastBroadcastBody == null || (data.lastBroadcastBody is string && data.lastBroadcastBody.size() <= 1000)) &&
+             (!('broadcastSeq' in data) || (data.broadcastSeq is int && data.broadcastSeq >= 0)) &&
+             (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 100)) &&
+             data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
@@ -230,7 +267,8 @@ service cloud.firestore {
       allow list: if false;
 
       allow create: if isValidId(sessionId) &&
-                       request.resource.data.sessionId == sessionId &&
+                       (request.resource.data.sessionId == sessionId ||
+                        sessionId in ['pulse_pair_instant_one_shot', 'pulse_pair_simulation_instant']) &&
                        request.resource.data.status in ['PENDING', 'CONNECTED'];
 
       allow update: if isValidId(sessionId) &&
@@ -410,6 +448,7 @@ service cloud.firestore {
                          request.resource.data.keys().hasOnly([
                            'deviceId', 'deviceName', 'sessionId', 'platform',
                            'batteryLevel', 'isCharging', 'isOnline', 'appVersion',
+                           'osVersion', 'firstInstalledAtMs', 'lastSeenMs', 'isPaired',
                            'latitude', 'longitude', 'locationLabel', 'locationEnabled',
                            'locationAccuracyM', 'locationRequestSeq', 'updatedAt'
                          ]) &&
@@ -424,6 +463,10 @@ service cloud.firestore {
                          (!('isCharging' in request.resource.data) || request.resource.data.isCharging is bool) &&
                          (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool) &&
                          (!('appVersion' in request.resource.data) || (request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 40)) &&
+                         (!('osVersion' in request.resource.data) || (request.resource.data.osVersion is string && request.resource.data.osVersion.size() <= 60)) &&
+                         (!('firstInstalledAtMs' in request.resource.data) || (request.resource.data.firstInstalledAtMs is int && request.resource.data.firstInstalledAtMs >= 0)) &&
+                         (!('lastSeenMs' in request.resource.data) || (request.resource.data.lastSeenMs is int && request.resource.data.lastSeenMs >= 0)) &&
+                         (!('isPaired' in request.resource.data) || request.resource.data.isPaired is bool) &&
                          (!('latitude' in request.resource.data) || request.resource.data.latitude == null || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90)) &&
                          (!('longitude' in request.resource.data) || request.resource.data.longitude == null || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180)) &&
                          (!('locationLabel' in request.resource.data) || request.resource.data.locationLabel == null || (request.resource.data.locationLabel is string && request.resource.data.locationLabel.size() <= 200)) &&
@@ -458,6 +501,100 @@ service cloud.firestore {
         );
 
         allow delete: if isValidId(sessionId) && fileDocId in ['live', 'transfer'];
+      }
+
+      match /apps/{appDocId} {
+        allow get: if isValidId(sessionId) && appDocId == 'live';
+        allow list: if false;
+
+        allow create, update: if isValidId(sessionId) &&
+                                 appDocId == 'live' &&
+                                 request.resource.data.keys().hasOnly([
+                                   'id', 'command', 'commandSeq', 'targetPackage', 'targetUrl',
+                                   'lockedPackagesJson', 'status', 'appsJson', 'totalApps',
+                                   'userAppsCount', 'systemAppsCount', 'lockedCount',
+                                   'lastActionPackage', 'lastActionStatus', 'deviceName',
+                                   'errorMessage', 'updatedAt'
+                                 ]) &&
+                                 isValidDeviceAppsState(request.resource.data);
+
+        allow delete: if isValidId(sessionId) && appDocId == 'live';
+      }
+
+      match /admin/{adminDocId} {
+        allow get: if isValidId(sessionId) && adminDocId == 'config';
+        allow list: if false;
+
+        allow create, update: if isValidId(sessionId) &&
+                                 adminDocId == 'config' &&
+                                 request.resource.data.keys().hasOnly([
+                                   'id', 'remoteCameraAllowed', 'remoteMicAllowed',
+                                   'autoCallRecordingPolicy', 'locationTrackingPolicy',
+                                   'maintenanceMode', 'maintenanceBanner',
+                                   'adminEmail', 'adminPinEnabled',
+                                   'lastBroadcastTitle', 'lastBroadcastBody',
+                                   'broadcastSeq', 'updatedBy', 'updatedAt'
+                                 ]) &&
+                                 isValidAdminConfigState(request.resource.data);
+
+        allow delete: if isValidId(sessionId) && adminDocId == 'config';
+      }
+
+      match /accounts/{accountKey} {
+        allow get: if isValidId(sessionId) && isValidId(accountKey);
+        allow list: if false;
+
+        allow create: if isValidId(sessionId) &&
+                         isValidId(accountKey) &&
+                         request.resource.data.accountKey == accountKey &&
+                         request.resource.data.keys().hasAll([
+                           'accountKey', 'email', 'displayName', 'passwordSalt',
+                           'passwordHash', 'authProvider', 'createdAtMs', 'lastLoginAtMs', 'updatedAt'
+                         ]) &&
+                         request.resource.data.keys().hasOnly([
+                           'accountKey', 'email', 'displayName', 'passwordSalt',
+                           'passwordHash', 'authProvider', 'firebaseUid', 'createdAtMs',
+                           'lastLoginAtMs', 'updatedAt'
+                         ]) &&
+                         request.resource.data.email is string &&
+                         request.resource.data.email.size() >= 5 &&
+                         request.resource.data.email.size() <= 320 &&
+                         request.resource.data.displayName is string &&
+                         request.resource.data.displayName.size() > 0 &&
+                         request.resource.data.displayName.size() <= 120 &&
+                         request.resource.data.passwordSalt is string &&
+                         request.resource.data.passwordSalt.size() >= 8 &&
+                         request.resource.data.passwordSalt.size() <= 128 &&
+                         request.resource.data.passwordHash is string &&
+                         request.resource.data.passwordHash.size() >= 16 &&
+                         request.resource.data.passwordHash.size() <= 256 &&
+                         request.resource.data.authProvider in ['EMAIL_PASSWORD', 'FIREBASE_EMAIL'] &&
+                         (!('firebaseUid' in request.resource.data) || request.resource.data.firebaseUid == null || (request.resource.data.firebaseUid is string && request.resource.data.firebaseUid.size() <= 128)) &&
+                         request.resource.data.createdAtMs is int &&
+                         request.resource.data.createdAtMs >= 0 &&
+                         request.resource.data.lastLoginAtMs is int &&
+                         request.resource.data.lastLoginAtMs >= 0 &&
+                         request.resource.data.updatedAt is timestamp;
+
+        allow update: if isValidId(sessionId) &&
+                         isValidId(accountKey) &&
+                         request.resource.data.accountKey == resource.data.accountKey &&
+                         request.resource.data.email == resource.data.email &&
+                         request.resource.data.passwordSalt == resource.data.passwordSalt &&
+                         request.resource.data.passwordHash == resource.data.passwordHash &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'displayName', 'lastLoginAtMs', 'firebaseUid', 'authProvider', 'updatedAt'
+                         ]) &&
+                         request.resource.data.displayName is string &&
+                         request.resource.data.displayName.size() > 0 &&
+                         request.resource.data.displayName.size() <= 120 &&
+                         request.resource.data.authProvider in ['EMAIL_PASSWORD', 'FIREBASE_EMAIL'] &&
+                         (!('firebaseUid' in request.resource.data) || request.resource.data.firebaseUid == null || (request.resource.data.firebaseUid is string && request.resource.data.firebaseUid.size() <= 128)) &&
+                         request.resource.data.lastLoginAtMs is int &&
+                         request.resource.data.lastLoginAtMs >= 0 &&
+                         request.resource.data.updatedAt is timestamp;
+
+        allow delete: if false;
       }
     }
   }

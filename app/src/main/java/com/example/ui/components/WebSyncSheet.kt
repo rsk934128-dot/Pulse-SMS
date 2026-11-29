@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
@@ -134,7 +136,11 @@ fun WebSyncSheet(
     hasCustomFolderAccess: Boolean = false,
     onOpenFileManager: () -> Unit = {},
     onGrantFileFolder: () -> Unit = {},
+    installedAppsCount: Int = 0,
+    lockedAppsCount: Int = 0,
+    onOpenDeviceApps: () -> Unit = {},
     onOpenMultiDevice: () -> Unit = {},
+    onOpenAdminPanel: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -149,6 +155,7 @@ fun WebSyncSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        ProvideSafeTextToolbar {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -330,7 +337,34 @@ fun WebSyncSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onOpenAdminPanel,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .testTag("websync_open_admin_panel_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AdminPanelSettings,
+                    contentDescription = null,
+                    tint = Color(0xFFFBBF24),
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (language == "BN") "🛡️ অ্যাডমিন কন্ট্রোল প্যানেল খুলুন" else "🛡️ Open Admin Control Panel",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = Color.White
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             // 1. Instant 1-Tap Connect to Web Button
             Button(
@@ -664,6 +698,88 @@ fun WebSyncSheet(
                                 maxLines = 1
                             )
                         }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 2.7 Mobile Apps Viewer & Remote Control Card
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFEEF2FF)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        width = 1.dp,
+                        color = Color(0xFF818CF8),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE0E7FF)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Apps,
+                                contentDescription = null,
+                                tint = Color(0xFF4F46E5),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (language == "BN") "📱 মোবাইল অ্যাপস ও রিমোট কন্ট্রোল" else "📱 Mobile Apps & Remote Control",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (language == "BN") {
+                                    "ইনস্টল থাকা অ্যাপ ($installedAppsCount টি · 🔒 $lockedAppsCount টি লক) ওয়েবসাইট থেকে দেখুন ও ওপেন/লক করুন"
+                                } else {
+                                    "View installed apps ($installedAppsCount · 🔒 $lockedAppsCount locked), launch or lock from web"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Button(
+                        onClick = onOpenDeviceApps,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("websync_open_device_apps_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Apps,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (language == "BN") "📱 অ্যাপস দেখুন ও ওয়েবে পাঠান" else "📱 Manage & Sync Mobile Apps",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -1415,6 +1531,7 @@ fun WebSyncSheet(
                     }
                 }
             }
+        }
         }
     }
 

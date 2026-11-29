@@ -543,3 +543,48 @@ test("Pairing session: remote file manager live listing & transfer docs work cle
   );
 });
 
+test("Pairing session: remote device apps listing and control commands work cleanly", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const appsDoc = unauthDb.collection("pairing_sessions").doc("pulse_pair_test123").collection("apps").doc("live");
+
+  await assertSucceeds(
+    appsDoc.set({
+      id: "live",
+      command: "REFRESH_APPS",
+      commandSeq: 1700000300,
+      status: "READY",
+      appsJson: "[]",
+      lockedPackagesJson: "[]",
+      totalApps: 24,
+      userAppsCount: 18,
+      systemAppsCount: 6,
+      lockedCount: 1,
+      deviceName: "Samsung Galaxy S24",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  await assertSucceeds(
+    appsDoc.set({
+      id: "live",
+      command: "LAUNCH_APP",
+      commandSeq: 1700000301,
+      targetPackage: "com.whatsapp",
+      status: "LOADING",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  await assertSucceeds(appsDoc.get());
+
+  // Disallowed command must fail
+  await assertFails(
+    appsDoc.set({
+      id: "live",
+      command: "SILENT_WIPE",
+      commandSeq: 1700000302,
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+});
+
