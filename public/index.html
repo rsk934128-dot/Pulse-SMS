@@ -225,96 +225,68 @@
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-blue-600 selection:text-white">
 
   <!-- Top Sticky Navigation Bar -->
-  <nav class="sticky top-0 z-40 glassmorphism border-b border-slate-800/80 px-4 lg:px-12 py-3.5 transition-all">
-    <div class="max-w-7xl mx-auto flex items-center justify-between">
-      <!-- App Brand Logo -->
-      <a href="#" class="flex items-center gap-3 group">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 group-hover:scale-105 transition-transform">
-          <i class="ph ph-chat-centered-text text-2xl"></i>
-        </div>
-        <div>
-          <div class="flex items-center gap-1.5">
-            <span class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-blue-200 bg-clip-text text-transparent">Pulse SMS</span>
-            <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/30">Web 1.0</span>
-          </div>
-          <span class="text-xs text-slate-400 hidden sm:block">AI-Powered Android & Web Messaging</span>
-        </div>
-      </a>
+  <nav class="sticky top-0 z-40 glassmorphism border-b border-slate-800/80 px-3 sm:px-5 lg:px-8 py-3 transition-all">
+    <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-2.5">
+      <!-- Left: Sidebar Toggle + App Brand Logo -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button type="button" id="webSidebarToggleBtn" onclick="toggleWebSidebar()" aria-label="প্রোগ্রাম সাইডবার টগল করুন" title="সব প্রোগ্রাম ও সাইডবার" class="w-11 h-11 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 flex items-center justify-center shrink-0 transition-all active:scale-95 shadow-sm">
+          <i class="ph ph-list text-xl text-cyan-300"></i>
+        </button>
 
-      <!-- Center Links (Desktop) -->
-      <div class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
-        <a href="#qr-connect" class="hover:text-cyan-400 transition-colors flex items-center gap-1.5 text-cyan-300 font-semibold">
-          <i class="ph ph-qr-code text-cyan-400"></i>
-          <span>QR কানেক্ট</span>
+        <a href="#web-companion" onclick="openWebProgram('SMS_INBOX'); return false;" class="flex items-center gap-2.5 group min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-400 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 group-hover:scale-105 transition-transform shrink-0">
+            <i class="ph ph-chat-centered-text text-2xl"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-blue-200 bg-clip-text text-transparent truncate">Pulse SMS</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/30 shrink-0">Web</span>
+            </div>
+            <span class="text-[11px] text-slate-400 hidden sm:block truncate">মডুলার ওয়েব কন্ট্রোল ও মেসেজিং</span>
+          </div>
         </a>
-        <a href="#social-chat-hub" class="hover:text-emerald-400 transition-colors flex items-center gap-1.5 text-emerald-300 font-semibold">
-          <i class="ph ph-whatsapp-logo text-emerald-400"></i>
-          <span>WhatsApp/IMO/TG</span>
-        </a>
-        <a href="#notification-mirror" class="hover:text-emerald-400 transition-colors flex items-center gap-1.5 text-emerald-300 font-semibold">
-          <i class="ph ph-bell-ringing text-emerald-400"></i>
-          <span>নোটিফিকেশন সিঙ্ক</span>
-        </a>
-        <a href="#remote-camera" class="hover:text-rose-400 transition-colors flex items-center gap-1.5 text-rose-300 font-semibold">
-          <i class="ph ph-video-camera text-rose-400"></i>
-          <span>লাইভ ক্যামেরা</span>
-        </a>
-        <a href="#remote-mic" class="hover:text-teal-400 transition-colors flex items-center gap-1.5 text-teal-300 font-semibold">
-          <i class="ph ph-microphone text-teal-400"></i>
-          <span>লাইভ মাইক</span>
-        </a>
-        <a href="#call-history" class="hover:text-violet-400 transition-colors flex items-center gap-1.5 text-violet-300 font-semibold">
-          <i class="ph ph-phone-call text-violet-400"></i>
-          <span>কল হিস্টরি</span>
-        </a>
-        <a href="#call-recordings" class="hover:text-amber-400 transition-colors flex items-center gap-1.5 text-amber-300 font-semibold">
-          <i class="ph ph-record text-amber-400"></i>
-          <span>রেকর্ডিং ও ম্যাপ</span>
-        </a>
-        <a href="#device-location-map" class="hover:text-emerald-400 transition-colors flex items-center gap-1.5 text-emerald-300 font-semibold">
-          <i class="ph ph-map-pin text-emerald-400"></i>
-          <span>ডিভাইস ম্যাপ</span>
-        </a>
-        <a href="#file-manager" class="hover:text-violet-400 transition-colors flex items-center gap-1.5 text-violet-300 font-semibold">
-          <i class="ph ph-folder-open text-violet-400"></i>
-          <span>ফাইল ম্যানেজার</span>
-        </a>
-        <a href="#device-apps" class="hover:text-indigo-400 transition-colors flex items-center gap-1.5 text-indigo-300 font-semibold">
-          <i class="ph ph-app-window text-indigo-400"></i>
-          <span>📱 অ্যাপস</span>
-        </a>
-        <a href="#admin-panel" class="hover:text-amber-400 transition-colors flex items-center gap-1.5 text-amber-300 font-semibold">
-          <i class="ph ph-shield-check text-amber-400"></i>
-          <span>অ্যাডমিন প্যানেল</span>
-        </a>
-        <a href="#features" class="hover:text-blue-400 transition-colors">ফিচারসমূহ</a>
-        <a href="#booking-hub" class="hover:text-blue-400 transition-colors flex items-center gap-1.5 text-blue-300 font-semibold">
-          <i class="ph ph-airplane-tilt text-blue-400"></i>
-          <span>Booking.com</span>
-        </a>
-        <a href="#web-companion" class="hover:text-blue-400 transition-colors">ওয়েব ক্লায়েন্ট</a>
-        <a href="#vercel-deploy" class="hover:text-blue-400 transition-colors">Vercel ডিপ্লয়</a>
+      </div>
+
+      <!-- Center: Active Program Pill + Quick On-Demand Status -->
+      <div class="hidden md:flex items-center gap-2 min-w-0">
+        <div id="activeWebProgramNavBadge" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 text-xs font-bold text-slate-100 shadow-inner">
+          <i class="ph ph-chat-centered-text text-blue-400 text-sm"></i>
+          <span id="activeWebProgramNavTitle">এসএমএস ইনবক্স</span>
+          <span class="text-[9.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">On-Demand</span>
+        </div>
+        <button type="button" onclick="openWebProgram('QR_CONNECT')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition-all active:scale-95">
+          <i class="ph ph-qr-code text-sm"></i>
+          <span>QR পেয়ার</span>
+        </button>
       </div>
 
       <!-- Right Action Buttons -->
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 shrink-0">
         <!-- PWA Install App Button (PWABuilder / Browser Install Prompt) -->
         <button id="pwaInstallBtn" onclick="triggerPwaInstall()" class="hidden flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-md transition-all active:scale-95">
           <i class="ph ph-download-simple text-base"></i>
           <span>PWA ইনস্টল</span>
         </button>
 
+        <!-- Account Login / Admin Indicator Pill -->
+        <div id="topNavAccountSlot" class="hidden sm:flex items-center">
+          <button type="button" onclick="openWebAccountModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold transition-all active:scale-95">
+            <i class="ph ph-user-circle text-cyan-400 text-base"></i>
+            <span>লগইন</span>
+          </button>
+        </div>
+
         <!-- Direct Web Messenger Switcher -->
-        <button onclick="toggleWebMessengerModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-md shadow-blue-600/30 active:scale-95 transition-all">
-          <i class="ph ph-desktop text-lg"></i>
-          <span class="hidden sm:inline">মেসেঞ্জার ওপেন করুন</span>
-          <span class="sm:hidden">ওয়েব</span>
+        <button onclick="toggleWebMessengerModal()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-md shadow-blue-600/30 active:scale-95 transition-all">
+          <i class="ph ph-desktop text-base sm:text-lg"></i>
+          <span class="hidden sm:inline">মেসেঞ্জার পপআপ</span>
+          <span class="sm:hidden">ওয়েব</span>
         </button>
 
         <!-- Direct APK Download CTA -->
-        <a href="https://github.com/rsk934128-dot/Pulse-SMS/releases" target="_blank" id="downloadApkBtn" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-sm font-medium transition-all">
+        <a href="https://github.com/rsk934128-dot/Pulse-SMS/releases" target="_blank" id="downloadApkBtn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs sm:text-sm font-medium transition-all">
           <i class="ph ph-android-logo text-green-400 text-lg"></i>
-          <span class="hidden lg:inline">ডাউনলোড এপিকে</span>
+          <span class="hidden xl:inline">ডাউনলোড এপিকে</span>
         </a>
       </div>
     </div>
@@ -350,8 +322,193 @@
     </div>
   </div>
 
-  <!-- Hero Section -->
-  <header class="relative pt-12 pb-20 px-4 overflow-hidden gradient-glow">
+  <!-- Modular Dashboard Shell (Collapsible Sidebar + On-Demand Program Workspace) -->
+  <div id="webDashboardShell" class="max-w-[1440px] mx-auto flex items-start relative min-h-[calc(100vh-74px)]">
+    <!-- Mobile Sidebar Drawer Backdrop -->
+    <div id="webSidebarBackdrop" onclick="closeWebSidebar()" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-xs lg:hidden"></div>
+
+    <!-- Collapsible Left Program Sidebar -->
+    <aside id="webAppSidebar" class="fixed inset-y-0 left-0 z-50 w-72 -translate-x-full lg:translate-x-0 lg:sticky lg:top-[69px] lg:h-[calc(100vh-69px)] bg-slate-950/95 lg:bg-slate-900/55 border-r border-slate-800/90 backdrop-blur-xl flex flex-col transition-all duration-200 shrink-0 shadow-2xl lg:shadow-none">
+      <!-- Sidebar Top Header -->
+      <div class="px-3.5 py-3 border-b border-slate-800/80 flex items-center justify-between gap-2">
+        <div class="sidebar-label min-w-0">
+          <div class="text-xs font-extrabold text-white tracking-tight flex items-center gap-1.5">
+            <i class="ph ph-squares-four text-cyan-400 text-base"></i>
+            <span>প্রোগ্রাম মেনু</span>
+          </div>
+          <p class="text-[10px] text-slate-400 truncate mt-0.5">প্রয়োজন অনুযায়ী ওপেন করুন</p>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" onclick="toggleWebSidebar(true)" class="hidden lg:flex w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 items-center justify-center transition-all" title="সাইডবার ছোট/বড় করুন" aria-label="Collapse sidebar">
+            <i id="webSidebarCollapseIcon" class="ph ph-sidebar-simple text-base"></i>
+          </button>
+          <button type="button" onclick="closeWebSidebar()" class="lg:hidden w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center" aria-label="সাইডবার বন্ধ করুন">
+            <i class="ph ph-x text-base"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Account / Admin Mini Card -->
+      <div id="sidebarAuthMiniStatus" class="mx-3 mt-3 p-2.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-slate-800 text-cyan-300 flex items-center justify-center font-bold text-xs shrink-0">
+            <i class="ph ph-user text-base"></i>
+          </div>
+          <div class="sidebar-label min-w-0">
+            <div class="text-[11px] font-bold text-white truncate">সাইন-ইন করা নেই</div>
+            <div class="text-[9.5px] text-slate-400 truncate">অ্যাকাউন্ট লগইন করুন</div>
+          </div>
+        </div>
+        <button type="button" onclick="openWebAccountModal()" class="sidebar-label px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 text-[10px] font-bold shrink-0">লগইন</button>
+      </div>
+
+      <!-- Scrollable Program Buttons -->
+      <div class="flex-1 overflow-y-auto custom-scrollbar px-2.5 py-3 space-y-4">
+        <!-- Group 1: Messaging & Pairing -->
+        <div class="space-y-1">
+          <div class="sidebar-label px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">মেসেজিং ও সিঙ্ক</div>
+          <button type="button" onclick="openWebProgram('SMS_INBOX')" data-sidebar-program="SMS_INBOX" title="এসএমএস ইনবক্স" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-bold transition-all bg-blue-600/20 text-white border border-blue-500/40">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-chat-centered-text text-lg text-blue-400 shrink-0"></i>
+              <span class="sidebar-label truncate">এসএমএস ইনবক্স</span>
+            </span>
+            <span id="sidebarBadgeSms" class="sidebar-label text-[9.5px] px-1.5 py-0.5 rounded-full bg-blue-500/25 text-blue-200 font-mono">Live</span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('QR_CONNECT')" data-sidebar-program="QR_CONNECT" title="QR ও ডিভাইস কানেক্ট" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-qr-code text-lg text-cyan-400 shrink-0"></i>
+              <span class="sidebar-label truncate">QR ও ডিভাইস কানেক্ট</span>
+            </span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('SOCIAL_CHAT')" data-sidebar-program="SOCIAL_CHAT" title="WhatsApp / TG / IMO" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-whatsapp-logo text-lg text-emerald-400 shrink-0"></i>
+              <span class="sidebar-label truncate">WhatsApp / TG / IMO</span>
+            </span>
+            <span id="sidebarBadgeSocial" class="sidebar-label text-[9.5px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono">0</span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('NOTIFICATIONS')" data-sidebar-program="NOTIFICATIONS" title="নোটিফিকেশন সিঙ্ক" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-bell-ringing text-lg text-cyan-400 shrink-0"></i>
+              <span class="sidebar-label truncate">নোটিফিকেশন সিঙ্ক</span>
+            </span>
+            <span id="sidebarBadgeNotifs" class="sidebar-label text-[9.5px] px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">0</span>
+          </button>
+        </div>
+
+        <!-- Group 2: Phone Controls & Media -->
+        <div class="space-y-1">
+          <div class="sidebar-label px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">ফোন কন্ট্রোল ও মিডিয়া</div>
+          <button type="button" onclick="openWebProgram('CALL_HISTORY')" data-sidebar-program="CALL_HISTORY" title="কল হিস্টরি ও ডায়ালার" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-phone-call text-lg text-violet-400 shrink-0"></i>
+              <span class="sidebar-label truncate">কল হিস্টরি ও ডায়ালার</span>
+            </span>
+            <span id="sidebarBadgeCalls" class="sidebar-label text-[9.5px] px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 font-mono">0</span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('CALL_RECORDINGS')" data-sidebar-program="CALL_RECORDINGS" title="কল রেকর্ডিং ও ম্যাপ" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-record text-lg text-amber-400 shrink-0"></i>
+              <span class="sidebar-label truncate">কল রেকর্ডিং ও ম্যাপ</span>
+            </span>
+            <span id="sidebarBadgeRecs" class="sidebar-label text-[9.5px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono">0</span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('DEVICE_MAP')" data-sidebar-program="DEVICE_MAP" title="ডিভাইস লোকেশন ম্যাপ" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-map-pin text-lg text-emerald-400 shrink-0"></i>
+              <span class="sidebar-label truncate">ডিভাইস লোকেশন ম্যাপ</span>
+            </span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('REMOTE_CAMERA')" data-sidebar-program="REMOTE_CAMERA" title="লাইভ ক্যামেরা" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-video-camera text-lg text-rose-400 shrink-0"></i>
+              <span class="sidebar-label truncate">লাইভ ক্যামেরা</span>
+            </span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('REMOTE_MIC')" data-sidebar-program="REMOTE_MIC" title="লাইভ মাইক্রোফোন" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-microphone text-lg text-teal-400 shrink-0"></i>
+              <span class="sidebar-label truncate">লাইভ মাইক্রোফোন</span>
+            </span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('FILE_MANAGER')" data-sidebar-program="FILE_MANAGER" title="ফাইল ম্যানেজার" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-folder-open text-lg text-violet-400 shrink-0"></i>
+              <span class="sidebar-label truncate">ফাইল ম্যানেজার</span>
+            </span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('DEVICE_APPS')" data-sidebar-program="DEVICE_APPS" title="অ্যাপস কন্ট্রোল" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-app-window text-lg text-indigo-400 shrink-0"></i>
+              <span class="sidebar-label truncate">অ্যাপস কন্ট্রোল</span>
+            </span>
+            <span id="sidebarBadgeApps" class="sidebar-label text-[9.5px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono">0</span>
+          </button>
+        </div>
+
+        <!-- Group 3: Admin & Extras -->
+        <div class="space-y-1">
+          <div class="sidebar-label px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">অ্যাডমিন ও সার্ভিস</div>
+          <button type="button" onclick="openWebProgram('ADMIN_PANEL')" data-sidebar-program="ADMIN_PANEL" title="অ্যাডমিন প্যানেল" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-shield-check text-lg text-amber-400 shrink-0"></i>
+              <span class="sidebar-label truncate">অ্যাডমিন প্যানেল</span>
+            </span>
+            <span class="sidebar-label text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-extrabold">ADMIN</span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('BOOKING_HUB')" data-sidebar-program="BOOKING_HUB" title="হোটেল ও ট্রাভেল" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-airplane-tilt text-lg text-sky-400 shrink-0"></i>
+              <span class="sidebar-label truncate">হোটেল ও ট্রাভেল</span>
+            </span>
+          </button>
+
+          <button type="button" onclick="openWebProgram('INFO_GUIDE')" data-sidebar-program="INFO_GUIDE" title="ফিচার, Vercel ও APK" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-sparkle text-lg text-blue-400 shrink-0"></i>
+              <span class="sidebar-label truncate">ফিচার, Vercel ও APK</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sidebar Footer: Lazy / On-Demand Engine Status -->
+      <div class="p-3 border-t border-slate-800/80 bg-slate-950/60">
+        <div class="sidebar-label flex items-center justify-between gap-2 text-[10.5px]">
+          <span class="text-emerald-300 font-semibold flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>অন-ডিমান্ড লোড</span>
+          </span>
+          <span class="font-mono text-slate-400"><b id="sidebarLoadedCount" class="text-white">1</b>/14</span>
+        </div>
+        <p class="sidebar-label text-[9.5px] text-slate-500 mt-1 leading-snug">শুধুমাত্র খোলা প্রোগ্রামটিই লোড হয় — অপ্রয়োজনীয় ডেটা অপচয় হয় না।</p>
+      </div>
+    </aside>
+
+    <!-- Main Program Workspace (Displays ONLY the currently active program panel) -->
+    <main id="webProgramWorkspace" class="flex-1 min-w-0 w-full">
+      <!-- Compact Mobile & Quick Switch Header Strip -->
+      <div class="lg:hidden sticky top-[69px] z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-3 py-2 flex items-center justify-between gap-2">
+        <button type="button" onclick="openWebSidebar()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-cyan-300 flex items-center gap-1.5 shrink-0">
+          <i class="ph ph-squares-four text-base"></i>
+          <span>সব প্রোগ্রাম</span>
+        </button>
+        <div id="mobileActiveProgramLabel" class="text-xs font-bold text-white truncate">এসএমএস ইনবক্স</div>
+        <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold shrink-0">QR</button>
+      </div>
+
+      <!-- Hero Section + Live SMS Inbox Panel (Default Active) -->
+      <header data-program-panel="SMS_INBOX" class="relative pt-6 pb-14 px-4 overflow-hidden gradient-glow">
     <div class="max-w-6xl mx-auto text-center relative z-10">
       
       <!-- Announcement Pill -->
@@ -595,7 +752,7 @@
   </header>
 
   <!-- Dedicated WhatsApp, Telegram, IMO & Messenger Live Message Viewer -->
-  <section id="social-chat-hub" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="social-chat-hub" data-program-panel="SOCIAL_CHAT" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-emerald-500/35 shadow-2xl p-5 sm:p-7 lg:p-8">
       <!-- Header -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-800">
@@ -683,7 +840,7 @@
   </section>
 
   <!-- Two-Way Real-Time Notification Mirror & Simultaneous Test Studio -->
-  <section id="notification-mirror" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="notification-mirror" data-program-panel="NOTIFICATIONS" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-emerald-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
       <!-- Top Studio Header -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-800">
@@ -821,7 +978,7 @@
   </section>
 
   <!-- Remote Mobile Camera Live Viewer Section -->
-  <section id="remote-camera" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="remote-camera" data-program-panel="REMOTE_CAMERA" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-rose-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
       <!-- Header -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-800">
@@ -950,7 +1107,7 @@
   </section>
 
   <!-- Remote Mobile Microphone Live Audio Listener Section -->
-  <section id="remote-mic" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="remote-mic" data-program-panel="REMOTE_MIC" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-teal-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
       <!-- Header -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-800">
@@ -1061,7 +1218,7 @@
   </section>
 
   <!-- Mobile Call History Live Sync Section -->
-  <section id="call-history" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="call-history" data-program-panel="CALL_HISTORY" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-violet-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
       <!-- Header -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-800">
@@ -1230,7 +1387,7 @@
   </section>
 
   <!-- Call Recordings & Number-Mapped Location Map Section -->
-  <section id="call-recordings" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="call-recordings" data-program-panel="CALL_RECORDINGS" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-amber-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
       <!-- Header + Remote Recording Control -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-800">
@@ -1315,8 +1472,8 @@
     </div>
   </section>
 
-  <!-- Dedicated Always-Visible QR Code Connect Section (Cleanly above Features, never overlapped on any screen) -->
-  <section id="qr-connect" class="relative z-10 py-10 sm:py-14 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <!-- Dedicated Always-Visible QR Code Connect Section -->
+  <section id="qr-connect" data-program-panel="QR_CONNECT" class="hidden relative z-10 py-8 sm:py-12 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/90 border border-cyan-500/30 shadow-2xl p-5 sm:p-8 lg:p-10">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
 
@@ -1448,7 +1605,7 @@
   </section>
 
   <!-- Interactive Live Multi-Device Location Map Section -->
-  <section id="device-location-map" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="device-location-map" data-program-panel="DEVICE_MAP" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-emerald-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
       <!-- Header -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-800">
@@ -1536,7 +1693,7 @@
   </section>
 
   <!-- Mobile File Manager Dashboard Section (Browse, Preview, Download, Upload, Folder Management) -->
-  <section id="file-manager" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="file-manager" data-program-panel="FILE_MANAGER" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="bg-slate-900/90 border border-slate-800/90 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl">
       <!-- Top Header -->
       <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
@@ -1652,37 +1809,8 @@
     </div>
   </section>
 
-  <!-- Remote File Preview & Download Modal -->
-  <div id="filePreviewModal" class="fixed inset-0 z-[85] bg-slate-950/90 backdrop-blur-md hidden flex items-center justify-center p-3 sm:p-6">
-    <div class="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-      <div class="px-4 sm:px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-500/35 flex items-center justify-center text-violet-300 shrink-0">
-            <i class="ph ph-file-text text-lg"></i>
-          </div>
-          <div class="min-w-0">
-            <h3 id="filePreviewTitle" class="text-sm font-bold text-white truncate">ফাইল প্রিভিউ</h3>
-            <p id="filePreviewMeta" class="text-[11px] text-slate-400 font-mono truncate">--</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="btnDownloadActivePreviewFile" onclick="downloadActivePreviewFile()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow transition-all active:scale-95">
-            <i class="ph ph-download-simple text-sm"></i>
-            <span>ডাউনলোড</span>
-          </button>
-          <button type="button" onclick="closeFilePreviewModal()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-all" aria-label="প্রিভিউ বন্ধ করুন">
-            <i class="ph ph-x text-base"></i>
-          </button>
-        </div>
-      </div>
-      <div id="filePreviewBody" class="p-4 sm:p-5 overflow-y-auto custom-scrollbar flex-1 flex items-center justify-center bg-slate-950/60 min-h-[260px]">
-        <!-- Preview content rendered dynamically -->
-      </div>
-    </div>
-  </div>
-
   <!-- Mobile Device Apps Viewer & Remote Control Section -->
-  <section id="device-apps" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="device-apps" data-program-panel="DEVICE_APPS" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="bg-slate-900/90 border border-slate-800/90 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl">
       <!-- Top Header -->
       <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
@@ -1763,7 +1891,7 @@
   </section>
 
   <!-- Unified Real-Time Admin Command Center Section -->
-  <section id="admin-panel" class="relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+  <section id="admin-panel" data-program-panel="ADMIN_PANEL" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="bg-gradient-to-b from-slate-900/95 via-slate-900/95 to-slate-950/95 border border-amber-500/30 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl relative overflow-hidden">
       <!-- Subtle top ambient glow -->
       <div class="pointer-events-none absolute -top-24 right-10 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl"></div>
@@ -1848,6 +1976,220 @@
       </div>
     </div>
   </section>
+
+      <!-- Booking.com Lifetime Integration Panel -->
+      <section id="booking-hub" data-program-panel="BOOKING_HUB" class="hidden py-10 sm:py-14 px-4 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 border-t border-slate-800 relative overflow-hidden">
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="max-w-7xl mx-auto relative z-10">
+          <div class="text-center mb-10">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#003580]/30 border border-[#FEBB02]/50 text-[#FEBB02] text-xs font-bold mb-4 shadow">
+              <i class="ph ph-shield-check text-base"></i>
+              <span>Booking.com API Integration • Lifetime 100% Uptime Engine</span>
+            </div>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+              হোটেল ও ট্রাভেল বুকিং <span class="text-[#FEBB02]">রিয়েল-টাইম</span> ট্র্যাকার
+            </h2>
+            <p class="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto mt-3">
+              বিশ্বজুড়ে লাখো হোটেল সার্চ করুন এবং আপনার ফোনে আসা Booking.com-এর কনফার্মেশন ও ওটিপি এসএমএস এক নিমিষে ট্র্যাক করুন।
+            </p>
+          </div>
+          <div class="max-w-4xl mx-auto p-4 sm:p-6 rounded-3xl glassmorphism border border-slate-700/80 shadow-2xl mb-10">
+            <form onsubmit="handleBookingSearch(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-5 relative">
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">গন্তব্য বা শহরের নাম</label>
+                <div class="relative flex items-center">
+                  <i class="ph ph-map-pin text-blue-400 text-lg absolute left-3"></i>
+                  <input type="text" id="bookingSearchInput" value="Cox's Bazar" placeholder="যেমন: Cox's Bazar, Dhaka, Dubai..." class="w-full bg-slate-900/90 border border-slate-700 rounded-xl pl-10 pr-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#FEBB02] transition-colors" required />
+                </div>
+              </div>
+              <div class="sm:col-span-4">
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">জনপ্রিয় গন্তব্য</label>
+                <div class="flex flex-wrap gap-1.5 pt-0.5">
+                  <button type="button" onclick="setBookingDestination('Cox\'s Bazar')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">কক্সবাজার</button>
+                  <button type="button" onclick="setBookingDestination('Dhaka')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">ঢাকা</button>
+                  <button type="button" onclick="setBookingDestination('Sylhet')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">সিলেট</button>
+                  <button type="button" onclick="setBookingDestination('Dubai')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">দুবাই</button>
+                </div>
+              </div>
+              <div class="sm:col-span-3 flex items-end">
+                <button type="submit" id="btnBookingSearch" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-[#003580] hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 active:scale-95 transition-all">
+                  <i class="ph ph-magnifying-glass text-base"></i>
+                  <span>হোটেল খুঁজুন</span>
+                </button>
+              </div>
+            </form>
+            <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="bookingEngineStatus">Booking.com Live Engine: একটিভ (Smart Cache & RapidAPI Bridge)</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-mono">100% Lifetime Uptime</span>
+              </div>
+            </div>
+          </div>
+          <div id="bookingResultsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12"></div>
+          <div class="max-w-4xl mx-auto rounded-3xl glassmorphism border border-slate-700 p-6 sm:p-8">
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-800">
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#FEBB02]"></span>
+                  <h3 class="text-lg font-bold text-white">Booking.com এসএমএস রিজার্ভেশন পার্সার</h3>
+                </div>
+                <p class="text-xs text-slate-400">আপনার মোবাইলে আসা Booking.com কনফার্মেশন এসএমএস পেস্ট করুন এবং স্বয়ংক্রিয়ভাবে পিন ও রেফারেন্স যাচাই করুন।</p>
+              </div>
+              <button onclick="simulateBookingSmsSample()" class="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all">
+                <i class="ph ph-sparkle"></i>
+                <span>নমুনা এসএমএস টেস্ট</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-7">
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">এসএমএস টেক্সট ইনপুট</label>
+                <textarea id="bookingSmsInput" rows="3" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono" placeholder="এখানে Booking.com কনফার্মেশন মেসেজ পেস্ট করুন..."></textarea>
+                <button onclick="parseBookingSmsInteractive()" class="mt-2.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow flex items-center gap-2">
+                  <i class="ph ph-check-circle"></i>
+                  <span>রিজার্ভেশন এক্সট্র্যাক্ট করুন</span>
+                </button>
+              </div>
+              <div class="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+                <div>
+                  <span class="text-[10px] uppercase font-bold tracking-wider text-emerald-400 mb-2 block">এক্সট্র্যাক্ট করা তথ্য</span>
+                  <div id="bookingParsedResult" class="space-y-2 text-xs">
+                    <div class="p-2 rounded-lg bg-slate-900 border border-slate-800/80 text-slate-400">
+                      কোনো এসএমএস পার্স করা হয়নি। উপরের বাটনে ক্লিক করে নমুনা টেস্ট করুন।
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features, Vercel Deploy & APK Download Panel -->
+      <div data-program-panel="INFO_GUIDE" class="hidden">
+        <section id="features" class="py-12 px-4 max-w-6xl mx-auto">
+          <div class="text-center mb-12">
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-400 bg-blue-950 px-3 py-1 rounded-full border border-blue-500/30">উন্নত সুবিধাসমূহ</span>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-white mt-4 tracking-tight">সব মেসেজিং প্রয়োজন এক জায়গায়</h2>
+            <p class="text-slate-400 text-sm sm:text-base max-w-xl mx-auto mt-3">অ্যান্ড্রয়েড ফোনের সম্পূর্ণ টেলিফোনি সাপোর্ট এবং ক্লাউড এআই-এর সমন্বয়ে নির্মিত।</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-blue-500/40 transition-all hover:-translate-y-1">
+              <div class="w-12 h-12 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center text-2xl mb-4 border border-blue-500/30"><i class="ph ph-bell-ringing"></i></div>
+              <h3 class="text-lg font-bold text-white mb-2">রিয়েল-টাইম Heads-Up নোটিফিকেশন</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">এসএমএস আসার সাথে সাথেই ফোনের স্ক্রিনের ওপর হাই-প্রায়োরিটি ব্যানার ভেসে ওঠে। নোটিফিকেশন থেকেই এক ক্লিকে ওটিপি কপি বা রিপ্লাই দেওয়া যায়।</p>
+            </div>
+            <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-amber-500/40 transition-all hover:-translate-y-1">
+              <div class="w-12 h-12 rounded-xl bg-amber-600/20 text-amber-400 flex items-center justify-center text-2xl mb-4 border border-amber-500/30"><i class="ph ph-key"></i></div>
+              <h3 class="text-lg font-bold text-white mb-2">স্মার্ট ওটিপি ও লেনদেন ফোল্ডার</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">ব্যক্তিগত বার্তা, ব্যাংক ও বিকাশ ট্রানজাকশন, এবং ওটিপি স্বয়ংক্রিয়ভাবে আলাদা ফোল্ডারে ফিল্টার হয়ে যায়। ওটিপি আসলে কোড কপি বাটন তৈরি হয়।</p>
+            </div>
+            <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-indigo-500/40 transition-all hover:-translate-y-1">
+              <div class="w-12 h-12 rounded-xl bg-indigo-600/20 text-indigo-400 flex items-center justify-center text-2xl mb-4 border border-indigo-500/30"><i class="ph ph-sparkle"></i></div>
+              <h3 class="text-lg font-bold text-white mb-2">Google Gemini 2.5 Flash AI</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">চ্যাট কনটেক্সট বুঝে বাংলা ও ইংরেজিতে স্মার্ট রিপ্লাই দেয়, সন্দেহভাজন স্প্যাম বা ফিশিং লিঙ্ক স্ক্যান করে সতর্ক করে এবং লম্বা থ্রেড সারসংক্ষেপ করে দেয়।</p>
+            </div>
+            <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-emerald-500/40 transition-all hover:-translate-y-1">
+              <div class="w-12 h-12 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center text-2xl mb-4 border border-emerald-500/30"><i class="ph ph-sim-card"></i></div>
+              <h3 class="text-lg font-bold text-white mb-2">ডুয়াল সিম (Dual SIM) সাপোর্ট</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">সিম ১ বা সিম ২ নির্বাচন করে সরাসরি ক্যারিয়ার এসএমএস পাঠানোর পূর্ণ স্বাধীনতা। রয়েছে রিয়েল ক্যারেক্টার কাউন্টার (১৬০ অক্ষর লিমিট)।</p>
+            </div>
+            <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-cyan-500/40 transition-all hover:-translate-y-1">
+              <div class="w-12 h-12 rounded-xl bg-cyan-600/20 text-cyan-400 flex items-center justify-center text-2xl mb-4 border border-cyan-500/30"><i class="ph ph-browsers"></i></div>
+              <h3 class="text-lg font-bold text-white mb-2">কম্পিউটার ও ব্রাউজার সিঙ্ক</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">ফোন পকেটে রেখেই ডেস্কটপ থেকে মেসেজ পড়ুন এবং টাইপ করুন। Firebase Firestore দিয়ে সকল মেসেজ সুরক্ষিত ক্লাউডে ব্যাকআপ থাকে।</p>
+            </div>
+            <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-rose-500/40 transition-all hover:-translate-y-1">
+              <div class="w-12 h-12 rounded-xl bg-rose-600/20 text-rose-400 flex items-center justify-center text-2xl mb-4 border border-rose-500/30"><i class="ph ph-shield-check"></i></div>
+              <h3 class="text-lg font-bold text-white mb-2">Google Sign-In ও নিরাপত্তা</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">Jetpack Credential Manager এবং Firebase Zero-Trust Security Rules দ্বারা সুরক্ষিত। শুধুমাত্র আপনার অনুমোদিত অ্যাকাউন্টেই ডেটা সুরক্ষিত থাকে।</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="vercel-deploy" class="py-12 px-4 bg-slate-900/60 border-y border-slate-800">
+          <div class="max-w-5xl mx-auto">
+            <div class="text-center mb-10">
+              <span class="text-xs font-bold uppercase tracking-wider text-emerald-400 bg-emerald-950/80 px-3 py-1 rounded-full border border-emerald-500/30">Vercel Deployment Guide</span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-3 tracking-tight">ভার্সেল (Vercel)-এ এই ওয়েবসাইটটি ডিপ্লয় করার নিয়ম</h2>
+              <p class="text-slate-400 text-sm max-w-xl mx-auto mt-2">কোনো সার্ভার কনফিগারেশন ছাড়াই মাত্র ৩টি সহজ ধাপে সম্পূর্ণ ফ্রি-তে লাইভ করুন।</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                <div class="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm mb-4">১</div>
+                <h4 class="text-base font-bold text-white mb-2">গিটহাবে রিপোজিটরি পুশ করুন</h4>
+                <p class="text-xs text-slate-400 leading-relaxed mb-4">আমাদের তৈরি করা <code class="text-blue-300 bg-slate-900 px-1.5 py-0.5 rounded">vercel.json</code> এবং <code class="text-blue-300 bg-slate-900 px-1.5 py-0.5 rounded">index.html</code> ফাইলসহ প্রজেক্টটি আপনার GitHub অ্যাকাউন্টে পুশ করুন:</p>
+                <pre class="bg-slate-900 p-2.5 rounded-xl text-[11px] font-mono text-slate-300 overflow-x-auto border border-slate-800">git add .
+git commit -m "feat: add vercel web companion"
+git push origin main</pre>
+              </div>
+              <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                <div class="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-sm mb-4">২</div>
+                <h4 class="text-base font-bold text-white mb-2">Vercel-এ প্রজেক্ট ইমপোর্ট করুন</h4>
+                <p class="text-xs text-slate-400 leading-relaxed mb-4"><a href="https://vercel.com" target="_blank" class="text-blue-400 underline font-semibold">vercel.com</a>-এ লগইন করে <strong>"Add New..." -> "Project"</strong> সিলেক্ট করুন এবং আপনার <strong>Pulse-SMS</strong> রিপোজিটরিটি <strong>Import</strong> বাটনে ক্লিক করুন।</p>
+                <div class="p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/20 text-xs text-indigo-300">💡 Framework Preset পরিবর্তন করার প্রয়োজন নেই (Other / Static)।</div>
+              </div>
+              <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                <div class="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-sm mb-4">৩</div>
+                <h4 class="text-base font-bold text-white mb-2">"Deploy" বাটনে ক্লিক করুন!</h4>
+                <p class="text-xs text-slate-400 leading-relaxed mb-4">নীল রঙের <strong>"Deploy"</strong> বাটনে চাপ দিন। Vercel মাত্র ১০ সেকেন্ডের মধ্যে আপনার জন্য একটি লাইভ ডোমেইন তৈরি করে দেবে।</p>
+                <div class="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/20 text-xs text-emerald-300">✅ এর পর থেকে গিটহাবে পুশ করলেই স্বয়ংক্রিয়ভাবে সাইট আপডেট হবে।</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="download-section" class="py-12 px-4 max-w-5xl mx-auto text-center">
+          <div class="p-8 sm:p-10 rounded-3xl bg-gradient-to-b from-blue-900/40 to-slate-900 border border-blue-500/30 shadow-2xl">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-400 text-white flex items-center justify-center text-3xl mx-auto mb-6 shadow-lg shadow-blue-500/30"><i class="ph ph-android-logo"></i></div>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white mb-3">Pulse SMS অ্যান্ড্রয়েড অ্যাপ ইনস্টল করুন</h2>
+            <p class="text-slate-300 text-sm sm:text-base max-w-xl mx-auto mb-8">আপনার অ্যান্ড্রয়েড ফোনে সরাসরি APK ফাইলটি ইনস্টল করুন। ডুয়াল সিম মেসেজিং, ইনস্ট্যান্ট নোটিফিকেশন এবং ক্লাউড ব্যাকআপ উপভোগ করুন।</p>
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+              <a href="https://github.com/rsk934128-dot/Pulse-SMS/releases" target="_blank" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-base flex items-center justify-center gap-2.5 shadow-lg active:scale-95 transition-all">
+                <i class="ph ph-download-simple text-xl"></i>
+                <span>ডাউনলোড করুন (PulseSMS-latest.apk)</span>
+              </a>
+              <a href="https://github.com/rsk934128-dot/Pulse-SMS" target="_blank" class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700 text-sm font-semibold flex items-center justify-center gap-2 transition-all">
+                <i class="ph ph-github-logo text-lg"></i>
+                <span>GitHub Releases দেখুন</span>
+              </a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Remote File Preview & Download Modal (Top-Level Fixed Modal) -->
+  <div id="filePreviewModal" class="fixed inset-0 z-[85] bg-slate-950/90 backdrop-blur-md hidden flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-4 sm:px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-500/35 flex items-center justify-center text-violet-300 shrink-0">
+            <i class="ph ph-file-text text-lg"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 id="filePreviewTitle" class="text-sm font-bold text-white truncate">ফাইল প্রিভিউ</h3>
+            <p id="filePreviewMeta" class="text-[11px] text-slate-400 font-mono truncate">--</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btnDownloadActivePreviewFile" onclick="downloadActivePreviewFile()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow transition-all active:scale-95">
+            <i class="ph ph-download-simple text-sm"></i>
+            <span>ডাউনলোড</span>
+          </button>
+          <button type="button" onclick="closeFilePreviewModal()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-all" aria-label="প্রিভিউ বন্ধ করুন">
+            <i class="ph ph-x text-base"></i>
+          </button>
+        </div>
+      </div>
+      <div id="filePreviewBody" class="p-4 sm:p-5 overflow-y-auto custom-scrollbar flex-1 flex items-center justify-center bg-slate-950/60 min-h-[260px]">
+        <!-- Preview content rendered dynamically -->
+      </div>
+    </div>
+  </div>
 
   <!-- Interactive Full Web Companion Modal (Hidden by default, opened on click) -->
   <div id="webMessengerModal" class="fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-md hidden flex items-start sm:items-center justify-center p-2 sm:p-6 overflow-y-auto">
@@ -2445,273 +2787,6 @@
     </div>
   </div>
 
-  <!-- Features Grid Section -->
-  <section id="features" class="py-20 px-4 max-w-7xl mx-auto">
-    <div class="text-center mb-16">
-      <span class="text-xs font-bold uppercase tracking-wider text-blue-400 bg-blue-950 px-3 py-1 rounded-full border border-blue-500/30">উন্নত সুবিধাসমূহ</span>
-      <h2 class="text-3xl sm:text-5xl font-extrabold text-white mt-4 tracking-tight">সব মেসেজিং প্রয়োজন এক জায়গায়</h2>
-      <p class="text-slate-400 text-base max-w-xl mx-auto mt-3">অ্যান্ড্রয়েড ফোনের সম্পূর্ণ টেলিফোনি সাপোর্ট এবং ক্লাউড এআই-এর সমন্বয়ে নির্মিত।</p>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      
-      <!-- Feature 1: Real-time Heads-up notification -->
-      <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-blue-500/40 transition-all hover:-translate-y-1">
-        <div class="w-12 h-12 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center text-2xl mb-4 border border-blue-500/30">
-          <i class="ph ph-bell-ringing"></i>
-        </div>
-        <h3 class="text-xl font-bold text-white mb-2">রিয়েল-টাইম Heads-Up নোটিফিকেশন</h3>
-        <p class="text-sm text-slate-300 leading-relaxed">এসএমএস আসার সাথে সাথেই ফোনের স্ক্রিনের ওপর হাই-প্রায়োরিটি ব্যানার ভেসে ওঠে। নোটিফিকেশন থেকেই এক ক্লিকে ওটিপি কপি বা রিপ্লাই দেওয়া যায়।</p>
-      </div>
-
-      <!-- Feature 2: Smart Categories & OTP -->
-      <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-amber-500/40 transition-all hover:-translate-y-1">
-        <div class="w-12 h-12 rounded-xl bg-amber-600/20 text-amber-400 flex items-center justify-center text-2xl mb-4 border border-amber-500/30">
-          <i class="ph ph-key"></i>
-        </div>
-        <h3 class="text-xl font-bold text-white mb-2">স্মার্ট ওটিপি ও লেনদেন ফোল্ডার</h3>
-        <p class="text-sm text-slate-300 leading-relaxed">ব্যক্তিগত বার্তা, ব্যাংক ও বিকাশ ট্রানজাকশন, এবং ওটিপি স্বয়ংক্রিয়ভাবে আলাদা ফোল্ডারে ফিল্টার হয়ে যায়। ওটিপি আসলে কোড কপি বাটন তৈরি হয়।</p>
-      </div>
-
-      <!-- Feature 3: Gemini AI Integration -->
-      <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-indigo-500/40 transition-all hover:-translate-y-1">
-        <div class="w-12 h-12 rounded-xl bg-indigo-600/20 text-indigo-400 flex items-center justify-center text-2xl mb-4 border border-indigo-500/30">
-          <i class="ph ph-sparkle"></i>
-        </div>
-        <h3 class="text-xl font-bold text-white mb-2">Google Gemini 2.5 Flash AI</h3>
-        <p class="text-sm text-slate-300 leading-relaxed">চ্যাট কনটেক্সট বুঝে বাংলা ও ইংরেজিতে স্মার্ট রিপ্লাই দেয়, সন্দেহভাজন স্প্যাম বা ফিশিং লিঙ্ক স্ক্যান করে সতর্ক করে এবং লম্বা থ্রেড সারসংক্ষেপ করে দেয়।</p>
-      </div>
-
-      <!-- Feature 4: Dual SIM Telephony -->
-      <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-emerald-500/40 transition-all hover:-translate-y-1">
-        <div class="w-12 h-12 rounded-xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center text-2xl mb-4 border border-emerald-500/30">
-          <i class="ph ph-sim-card"></i>
-        </div>
-        <h3 class="text-xl font-bold text-white mb-2">ডুয়াল সিম (Dual SIM) সাপোর্ট</h3>
-        <p class="text-sm text-slate-300 leading-relaxed">সিম ১ বা সিম ২ নির্বাচন করে সরাসরি ক্যারিয়ার এসএমএস পাঠানোর পূর্ণ স্বাধীনতা। রয়েছে রিয়েল ক্যারেক্টার কাউন্টার (১৬০ অক্ষর লিমিট)।</p>
-      </div>
-
-      <!-- Feature 5: Web Companion -->
-      <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-cyan-500/40 transition-all hover:-translate-y-1">
-        <div class="w-12 h-12 rounded-xl bg-cyan-600/20 text-cyan-400 flex items-center justify-center text-2xl mb-4 border border-cyan-500/30">
-          <i class="ph ph-browsers"></i>
-        </div>
-        <h3 class="text-xl font-bold text-white mb-2">কম্পিউটার ও ব্রাউজার সিঙ্ক</h3>
-        <p class="text-sm text-slate-300 leading-relaxed">ফোন পকেটে রেখেই ডেস্কটপ থেকে মেসেজ পড়ুন এবং টাইপ করুন। Firebase Firestore দিয়ে সকল মেসেজ সুরক্ষিত ক্লাউডে ব্যাকআপ থাকে।</p>
-      </div>
-
-      <!-- Feature 6: Privacy & Zero-Trust -->
-      <div class="p-6 rounded-2xl glassmorphism border border-slate-800 hover:border-rose-500/40 transition-all hover:-translate-y-1">
-        <div class="w-12 h-12 rounded-xl bg-rose-600/20 text-rose-400 flex items-center justify-center text-2xl mb-4 border border-rose-500/30">
-          <i class="ph ph-shield-check"></i>
-        </div>
-        <h3 class="text-xl font-bold text-white mb-2">Google Sign-In ও নিরাপত্তা</h3>
-        <p class="text-sm text-slate-300 leading-relaxed">Jetpack Credential Manager এবং Firebase Zero-Trust Security Rules দ্বারা সুরক্ষিত। শুধুমাত্র আপনার অনুমোদিত গুগল অ্যাকাউন্টেই ডেটা সুরক্ষিত থাকে।</p>
-      </div>
-
-    </div>
-  </section>
-
-  <!-- Booking.com Lifetime Integration Section -->
-  <section id="booking-hub" class="py-20 px-4 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 border-t border-slate-800 relative overflow-hidden">
-    <!-- Background subtle glow -->
-    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none"></div>
-
-    <div class="max-w-7xl mx-auto relative z-10">
-      
-      <!-- Section Header -->
-      <div class="text-center mb-12">
-        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#003580]/30 border border-[#FEBB02]/50 text-[#FEBB02] text-xs font-bold mb-4 shadow">
-          <i class="ph ph-shield-check text-base"></i>
-          <span>Booking.com API Integration • Lifetime 100% Uptime Engine</span>
-        </div>
-        <h2 class="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
-          হোটেল ও ট্রাভেল বুকিং <span class="text-[#FEBB02]">রিয়েল-টাইম</span> ট্র্যাকার
-        </h2>
-        <p class="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto mt-3">
-          বিশ্বজুড়ে লাখো হোটেল সার্চ করুন এবং আপনার ফোনে আসা Booking.com-এর কনফার্মেশন ও ওটিপি এসএমএস এক নিমিষে ট্র্যাক করুন। লাইফটাইম স্মার্ট-ক্যাশিং ও রেপিড-এপিআই ইঞ্জিনে পরিচালিত।
-        </p>
-      </div>
-
-      <!-- Booking.com Interactive Search Form -->
-      <div class="max-w-4xl mx-auto p-4 sm:p-6 rounded-3xl glassmorphism border border-slate-700/80 shadow-2xl mb-12">
-        <form onsubmit="handleBookingSearch(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          
-          <!-- Destination Input -->
-          <div class="sm:col-span-5 relative">
-            <label class="block text-[11px] font-semibold text-slate-400 mb-1">গন্তব্য বা শহরের নাম</label>
-            <div class="relative flex items-center">
-              <i class="ph ph-map-pin text-blue-400 text-lg absolute left-3"></i>
-              <input type="text" id="bookingSearchInput" value="Cox's Bazar" placeholder="যেমন: Cox's Bazar, Dhaka, Dubai..." class="w-full bg-slate-900/90 border border-slate-700 rounded-xl pl-10 pr-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#FEBB02] transition-colors" required />
-            </div>
-          </div>
-
-          <!-- Quick Destination Pills -->
-          <div class="sm:col-span-4">
-            <label class="block text-[11px] font-semibold text-slate-400 mb-1">জনপ্রিয় গন্তব্য</label>
-            <div class="flex flex-wrap gap-1.5 pt-0.5">
-              <button type="button" onclick="setBookingDestination('Cox\'s Bazar')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">কক্সবাজার</button>
-              <button type="button" onclick="setBookingDestination('Dhaka')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">ঢাকা</button>
-              <button type="button" onclick="setBookingDestination('Sylhet')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">সিলেট</button>
-              <button type="button" onclick="setBookingDestination('Dubai')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">দুবাই</button>
-            </div>
-          </div>
-
-          <!-- Search CTA Button -->
-          <div class="sm:col-span-3 flex items-end">
-            <button type="submit" id="btnBookingSearch" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-[#003580] hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 active:scale-95 transition-all">
-              <i class="ph ph-magnifying-glass text-base"></i>
-              <span>হোটেল খুঁজুন</span>
-            </button>
-          </div>
-
-        </form>
-
-        <!-- API Engine Indicator Status -->
-        <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-2">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span id="bookingEngineStatus">Booking.com Live Engine: একটিভ (Smart Cache & RapidAPI Bridge)</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-mono">100% Lifetime Uptime</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Hotel Results Display Container -->
-      <div id="bookingResultsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-16">
-        <!-- Default Popular Cards will be loaded via script -->
-      </div>
-
-      <!-- Booking.com SMS Parser Tool Card -->
-      <div class="max-w-4xl mx-auto rounded-3xl glassmorphism border border-slate-700 p-6 sm:p-8">
-        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-800">
-          <div>
-            <div class="flex items-center gap-2 mb-1">
-              <span class="w-2.5 h-2.5 rounded-full bg-[#FEBB02]"></span>
-              <h3 class="text-lg font-bold text-white">Booking.com এসএমএস রিজার্ভেশন পার্সার</h3>
-            </div>
-            <p class="text-xs text-slate-400">আপনার মোবাইলে আসা Booking.com কনফার্মেশন এসএমএস পেস্ট করুন এবং স্বয়ংক্রিয়ভাবে পিন ও রেফারেন্স যাচাই করুন।</p>
-          </div>
-          <button onclick="simulateBookingSmsSample()" class="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all">
-            <i class="ph ph-sparkle"></i>
-            <span>নমুনা এসএমএস টেস্ট</span>
-          </button>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div class="lg:col-span-7">
-            <label class="block text-xs font-semibold text-slate-300 mb-1.5">এসএমএস টেক্সট ইনপুট</label>
-            <textarea id="bookingSmsInput" rows="3" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono" placeholder="এখানে Booking.com কনফার্মেশন মেসেজ পেস্ট করুন..."></textarea>
-            <button onclick="parseBookingSmsInteractive()" class="mt-2.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow flex items-center gap-2">
-              <i class="ph ph-check-circle"></i>
-              <span>রিজার্ভেশন এক্সট্র্যাক্ট করুন</span>
-            </button>
-          </div>
-
-          <!-- Parsed Output Box -->
-          <div class="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
-            <div>
-              <span class="text-[10px] uppercase font-bold tracking-wider text-emerald-400 mb-2 block">এক্সট্র্যাক্ট করা তথ্য</span>
-              <div id="bookingParsedResult" class="space-y-2 text-xs">
-                <div class="p-2 rounded-lg bg-slate-900 border border-slate-800/80 text-slate-400">
-                  কোনো এসএমএস পার্স করা হয়নি। উপরের বাটনে ক্লিক করে নমুনা টেস্ট করুন।
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-    </div>
-  </section>
-
-  <!-- Vercel Deployment Step-by-Step Guide Section -->
-  <section id="vercel-deploy" class="py-16 px-4 bg-slate-900/60 border-y border-slate-800">
-    <div class="max-w-5xl mx-auto">
-      
-      <div class="text-center mb-12">
-        <span class="text-xs font-bold uppercase tracking-wider text-emerald-400 bg-emerald-950/80 px-3 py-1 rounded-full border border-emerald-500/30">Vercel Deployment Guide</span>
-        <h2 class="text-3xl sm:text-4xl font-extrabold text-white mt-3 tracking-tight">ভার্সেল (Vercel)-এ এই ওয়েবসাইটটি ডিপ্লয় করার নিয়ম</h2>
-        <p class="text-slate-400 text-sm max-w-xl mx-auto mt-2">কোনো সার্ভার কনফিগারেশন ছাড়াই মাত্র ৩টি সহজ ধাপে সম্পূর্ণ ফ্রি-তে লাইভ করুন।</p>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        <!-- Step 1 -->
-        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
-          <div class="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm mb-4">
-            ১
-          </div>
-          <h4 class="text-base font-bold text-white mb-2">গিটহাবে রিপোজিটরি পুশ করুন</h4>
-          <p class="text-xs text-slate-400 leading-relaxed mb-4">
-            আমাদের তৈরি করা <code class="text-blue-300 bg-slate-900 px-1.5 py-0.5 rounded">vercel.json</code> এবং <code class="text-blue-300 bg-slate-900 px-1.5 py-0.5 rounded">index.html</code> ফাইলসহ প্রজেক্টটি আপনার GitHub অ্যাকাউন্টে পুশ করুন:
-          </p>
-          <pre class="bg-slate-900 p-2.5 rounded-xl text-[11px] font-mono text-slate-300 overflow-x-auto border border-slate-800">git add .
-git commit -m "feat: add vercel web companion"
-git push origin main</pre>
-        </div>
-
-        <!-- Step 2 -->
-        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
-          <div class="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-sm mb-4">
-            ২
-          </div>
-          <h4 class="text-base font-bold text-white mb-2">Vercel-এ প্রজেক্ট ইমপোর্ট করুন</h4>
-          <p class="text-xs text-slate-400 leading-relaxed mb-4">
-            <a href="https://vercel.com" target="_blank" class="text-blue-400 underline font-semibold">vercel.com</a>-এ লগইন করে <strong>"Add New..." -> "Project"</strong> সিলেক্ট করুন এবং আপনার <strong>Pulse-SMS</strong> রিপোজিটরিটি <strong>Import</strong> বাটনে ক্লিক করুন।
-          </p>
-          <div class="p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/20 text-xs text-indigo-300">
-            💡 Framework Preset পরিবর্তন করার প্রয়োজন নেই (Other / Static)।
-          </div>
-        </div>
-
-        <!-- Step 3 -->
-        <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800">
-          <div class="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-sm mb-4">
-            ৩
-          </div>
-          <h4 class="text-base font-bold text-white mb-2">"Deploy" বাটনে ক্লিক করুন!</h4>
-          <p class="text-xs text-slate-400 leading-relaxed mb-4">
-            নীল রঙের <strong>"Deploy"</strong> বাটনে চাপ দিন। Vercel মাত্র ১০ সেকেন্ডের মধ্যে আপনার জন্য একটি লাইভ ডোমেইন তৈরি করে দেবে (যেমন: <code class="text-emerald-300">pulse-sms.vercel.app</code>)।
-          </p>
-          <div class="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/20 text-xs text-emerald-300">
-            ✅ এর পর থেকে গিটহাবে পুশ করলেই স্বয়ংক্রিয়ভাবে সাইট আপডেট হবে।
-          </div>
-        </div>
-
-      </div>
-
-    </div>
-  </section>
-
-  <!-- Download APK Section -->
-  <section id="download-section" class="py-20 px-4 max-w-5xl mx-auto text-center">
-    <div class="p-8 sm:p-12 rounded-3xl bg-gradient-to-b from-blue-900/40 to-slate-900 border border-blue-500/30 shadow-2xl">
-      <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-400 text-white flex items-center justify-center text-3xl mx-auto mb-6 shadow-lg shadow-blue-500/30">
-        <i class="ph ph-android-logo"></i>
-      </div>
-      <h2 class="text-3xl sm:text-4xl font-extrabold text-white mb-3">Pulse SMS অ্যান্ড্রয়েড অ্যাপ ইনস্টল করুন</h2>
-      <p class="text-slate-300 text-sm sm:text-base max-w-xl mx-auto mb-8">
-        আপনার অ্যান্ড্রয়েড ফোনে সরাসরি APK ফাইলটি ইনস্টল করুন। ডুয়াল সিম মেসেজিং, ইনস্ট্যান্ট নোটিফিকেশন এবং ক্লাউড ব্যাকআপ উপভোগ করুন।
-      </p>
-
-      <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-        <a href="https://github.com/rsk934128-dot/Pulse-SMS/releases" target="_blank" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-base flex items-center justify-center gap-2.5 shadow-lg active:scale-95 transition-all">
-          <i class="ph ph-download-simple text-xl"></i>
-          <span>ডাউনলোড করুন (PulseSMS-latest.apk)</span>
-        </a>
-
-        <a href="https://github.com/rsk934128-dot/Pulse-SMS" target="_blank" class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700 text-sm font-semibold flex items-center justify-center gap-2 transition-all">
-          <i class="ph ph-github-logo text-lg"></i>
-          <span>GitHub Releases দেখুন</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
   <!-- Footer -->
   <footer class="border-t border-slate-800 py-10 px-4 text-center text-xs text-slate-500">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -3250,6 +3325,17 @@ git push origin main</pre>
       });
     }
 
+    const AUTHORIZED_ADMIN_EMAILS = ["rubelbank92@gmail.com", "rubels1k994@gmail.com"];
+    function isAuthorizedAdminEmail(email) {
+      const clean = String(email || "").trim().toLowerCase();
+      return Boolean(clean) && AUTHORIZED_ADMIN_EMAILS.includes(clean);
+    }
+
+    let activeWebProgram = "SMS_INBOX";
+    let webSidebarDesktopCollapsed = false;
+    const loadedWebModules = new Set(["SMS_INBOX"]);
+    const sessionAttachedModules = new Map();
+
     function handleSuccessfulScreenPairing(data, matchedToken, options) {
       const isSilentResume = Boolean(options && options.silent);
       const deviceName = data.deviceName || "Android Phone";
@@ -3368,15 +3454,10 @@ git push origin main</pre>
         renderMultiDeviceSwitcherBar();
 
         attachPairingSessionMessageListener(pairedSessionId);
-        attachPairingSessionNotificationListener(pairedSessionId);
-        attachPairingSessionCameraListener(pairedSessionId);
-        attachPairingSessionMicListener(pairedSessionId);
-        attachPairingSessionCallLogListener(pairedSessionId);
-        attachPairingSessionCallRecordingsListener(pairedSessionId);
-        attachPairingSessionCallRecorderStateListener(pairedSessionId);
-        attachPairingSessionFileManagerListener(pairedSessionId);
-        attachPairingSessionFileTransferListener(pairedSessionId);
-        attachPairingSessionAppsListener(pairedSessionId);
+        sessionAttachedModules.set("SMS_INBOX", pairedSessionId);
+        if (typeof ensureWebProgramLoaded === "function" && activeWebProgram && activeWebProgram !== "SMS_INBOX") {
+          ensureWebProgramLoaded(activeWebProgram, { forceSessionSync: true });
+        }
       }
 
       // Only attach per-user Firestore listener if browser Auth matches the phone's Firebase Auth UID
@@ -3564,10 +3645,10 @@ git push origin main</pre>
                 }
               });
               renderMultiDeviceSwitcherBar();
-              if (typeof renderDeviceLocationMapSection === "function") {
+              if (activeWebProgram === "DEVICE_MAP" && typeof renderDeviceLocationMapSection === "function") {
                 renderDeviceLocationMapSection();
               }
-              if (typeof renderAdminPanel === "function") {
+              if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
                 renderAdminPanel();
               }
             },
@@ -3611,6 +3692,7 @@ git push origin main</pre>
       pairedFileManagerUnsubscribe = null;
       pairedFileTransferUnsubscribe = null;
       pairedAppsUnsubscribe = null;
+      sessionAttachedModules.clear();
     }
 
     function switchActivePairedDevice(sessionId, explicitName) {
@@ -3661,13 +3743,14 @@ git push origin main</pre>
     }
 
     function addAnotherDeviceQr() {
-      initQrCode();
-      const qrSection = document.getElementById("qr-connect");
       const modal = document.getElementById("webMessengerModal");
       if (modal && !modal.classList.contains("hidden")) {
-        // Modal is already open; QR is visible on left panel
-      } else if (qrSection) {
-        qrSection.scrollIntoView({ behavior: "smooth", block: "center" });
+        initQrCode();
+      } else if (typeof openWebProgram === "function") {
+        openWebProgram("QR_CONNECT");
+        initQrCode();
+      } else {
+        initQrCode();
       }
       showModalToast("নতুন QR কোড প্রস্তুত!", "আরেকটি Android ফোনের Pulse SMS দিয়ে QR কোড স্ক্যান করুন অথবা ১-ক্লিক কানেক্ট চাপুন।");
     }
@@ -4130,13 +4213,16 @@ git push origin main</pre>
 
       recomputeMergedMessages();
       renderMultiDeviceSwitcherBar();
-      if (typeof renderDeviceLocationMapSection === "function") {
+      if (activeWebProgram === "DEVICE_MAP" && typeof renderDeviceLocationMapSection === "function") {
         renderDeviceLocationMapSection();
       }
       if (hubPairingUnsubscribes.length === 0) {
         attachPersistentHubPairingListener();
       }
-      initQrCode();
+      const modalEl = document.getElementById("webMessengerModal");
+      if (activeWebProgram === "QR_CONNECT" || (modalEl && !modalEl.classList.contains("hidden"))) {
+        initQrCode();
+      }
     }
 
     const WEB_SESSION_STORAGE_KEY = "pulse_web_session_user";
@@ -4838,6 +4924,10 @@ git push origin main</pre>
       const safeEmail = escapeHtmlText(email);
       const safeName = escapeHtmlText(name);
       const initial = escapeHtmlText((name.charAt(0) || "U").toUpperCase());
+      const isAdmin = isAuthorizedAdminEmail(email);
+      const adminPillHtml = isAdmin
+        ? `<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-extrabold shrink-0">🛡️ ADMIN</span>`
+        : "";
 
       // Update Modal Status Indicator
       const authStatus = document.getElementById("authStatusIndicator");
@@ -4847,6 +4937,36 @@ git push origin main</pre>
         authStatus.classList.add("bg-emerald-950/60", "border-emerald-500/30");
       }
 
+      // Update Top Navigation Account Slot
+      const topNavSlot = document.getElementById("topNavAccountSlot");
+      if (topNavSlot) {
+        topNavSlot.innerHTML = `
+          <button type="button" onclick="openWebAccountModal()" title="${safeEmail || safeName}" class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border ${isAdmin ? 'border-amber-500/45' : 'border-emerald-500/35'} text-xs transition-all active:scale-95">
+            <span class="w-6 h-6 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0">${initial}</span>
+            <span class="hidden lg:inline font-bold text-white truncate max-w-[110px]">${safeName}</span>
+            ${adminPillHtml}
+          </button>
+        `;
+      }
+
+      // Update Sidebar Account Mini Card
+      const sidebarAuth = document.getElementById("sidebarAuthMiniStatus");
+      if (sidebarAuth) {
+        sidebarAuth.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow">${initial}</div>
+            <div class="sidebar-label min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-bold text-white truncate">${safeName}</span>
+                ${adminPillHtml}
+              </div>
+              <div class="text-[9.5px] text-emerald-300 truncate">${safeEmail || 'সিঙ্ক সক্রিয়'}</div>
+            </div>
+          </div>
+          <button type="button" onclick="openWebAccountModal()" title="অ্যাকাউন্ট ম্যানেজ" class="sidebar-label px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[10px] font-bold shrink-0">বদল</button>
+        `;
+      }
+
       // Update On-Page Messenger Top Bar Slot
       const liveAuthSlot = document.getElementById("liveMessengerAuthSlot");
       if (liveAuthSlot) {
@@ -4854,8 +4974,8 @@ git push origin main</pre>
           <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/70 border border-emerald-500/30 text-left shadow-sm">
             <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-[10px] shadow shrink-0">${initial}</div>
             <div class="hidden sm:block text-[11px] leading-tight">
-              <div class="font-bold text-white truncate max-w-[120px]">${safeName}</div>
-              <div class="text-[9px] text-emerald-300 truncate max-w-[120px]">${safeEmail || 'সিঙ্ক সক্রিয়'}</div>
+              <div class="font-bold text-white flex items-center gap-1 max-w-[170px]"><span class="truncate">${safeName}</span>${adminPillHtml}</div>
+              <div class="text-[9px] text-emerald-300 truncate max-w-[140px]">${safeEmail || 'সিঙ্ক সক্রিয়'}</div>
             </div>
             <button type="button" onclick="openWebAccountModal()" title="অন্য অ্যাকাউন্টে পরিবর্তন করুন" class="text-[10px] text-cyan-300 hover:text-cyan-200 font-semibold px-2 py-0.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 transition-colors">Switch</button>
             <button type="button" onclick="handleWebGoogleSignOut()" class="text-[10px] text-rose-400 hover:text-rose-300 font-semibold px-2 py-0.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 transition-colors">Sign Out</button>
@@ -4871,9 +4991,10 @@ git push origin main</pre>
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-7 h-7 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs shadow shrink-0">${initial}</div>
               <div class="min-w-0">
-                <div class="text-xs font-bold text-white flex items-center gap-1">
+                <div class="text-xs font-bold text-white flex items-center gap-1 flex-wrap">
                   <span class="truncate">${safeName}</span>
                   <svg class="w-3.5 h-3.5 text-emerald-400 inline shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
+                  ${adminPillHtml}
                 </div>
                 <div class="text-[10px] text-slate-400 truncate">${safeEmail}</div>
               </div>
@@ -4885,7 +5006,7 @@ git push origin main</pre>
           </div>
           <p class="text-[10px] text-emerald-400/90 mt-1.5 text-center flex items-center justify-center gap-1">
             <i class="ph ph-check-circle"></i>
-            <span>${safeEmail || 'অ্যাকাউন্ট'} ক্লাউড সিঙ্ক সক্রিয়</span>
+            <span>${safeEmail || 'অ্যাকাউন্ট'} ক্লাউড সিঙ্ক সক্রিয়${isAdmin ? ' · Verified Admin' : ''}</span>
           </p>
         `;
       }
@@ -4896,7 +5017,11 @@ git push origin main</pre>
         syncStatusBadge.innerText = "রিয়েল-টাইম লাইভ সিঙ্ক";
       }
 
-      addLogEntry("AUTH", `অ্যাকাউন্ট লগইন সফল হয়েছে (${email || name})। ক্লাউড বার্তা সিঙ্ক হচ্ছে...`);
+      if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
+        renderAdminPanel();
+      }
+
+      addLogEntry("AUTH", `অ্যাকাউন্ট লগইন সফল হয়েছে (${email || name})${isAdmin ? " [ADMIN]" : ""}। ক্লাউড বার্তা সিঙ্ক হচ্ছে...`);
     }
 
     function applySignedOutUI() {
@@ -4920,6 +5045,32 @@ git push origin main</pre>
         authStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span><span id="authStatusText">সাইন-ইন করা নেই</span>';
         authStatus.classList.remove("bg-emerald-950/60", "border-emerald-500/30");
         authStatus.classList.add("bg-slate-800", "border-slate-700");
+      }
+
+      const topNavSlot = document.getElementById("topNavAccountSlot");
+      if (topNavSlot) {
+        topNavSlot.innerHTML = `
+          <button type="button" onclick="openWebAccountModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold transition-all active:scale-95">
+            <i class="ph ph-user-circle text-cyan-400 text-base"></i>
+            <span>লগইন</span>
+          </button>
+        `;
+      }
+
+      const sidebarAuth = document.getElementById("sidebarAuthMiniStatus");
+      if (sidebarAuth) {
+        sidebarAuth.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-slate-800 text-cyan-300 flex items-center justify-center font-bold text-xs shrink-0">
+              <i class="ph ph-user text-base"></i>
+            </div>
+            <div class="sidebar-label min-w-0">
+              <div class="text-[11px] font-bold text-white truncate">সাইন-ইন করা নেই</div>
+              <div class="text-[9.5px] text-slate-400 truncate">অ্যাকাউন্ট লগইন করুন</div>
+            </div>
+          </div>
+          <button type="button" onclick="openWebAccountModal()" class="sidebar-label px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 text-[10px] font-bold shrink-0">লগইন</button>
+        `;
       }
 
       const liveAuthSlot = document.getElementById("liveMessengerAuthSlot");
@@ -4953,6 +5104,10 @@ git push origin main</pre>
       if (syncStatusBadge && !activePairedSessionId) {
         syncStatusBadge.className = "text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-normal";
         syncStatusBadge.innerText = "ডেমো প্রিভিউ (QR স্ক্যান করুন)";
+      }
+
+      if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
+        renderAdminPanel();
       }
 
       renderLiveMessenger();
@@ -7188,6 +7343,8 @@ git push origin main</pre>
 
       if (countBadge) countBadge.innerText = `${sessionMirroredNotifications.length}টি`;
       if (jumpBadge) jumpBadge.innerText = String(sessionMirroredNotifications.length);
+      const sbNotifs = document.getElementById("sidebarBadgeNotifs");
+      if (sbNotifs) sbNotifs.innerText = String(sessionMirroredNotifications.length);
 
       if (!container) return;
 
@@ -7409,6 +7566,8 @@ git push origin main</pre>
         if (el) el.innerText = String(counts[k]);
       });
       if (navBadge) navBadge.innerText = String(counts.ALL);
+      const sbSocial = document.getElementById("sidebarBadgeSocial");
+      if (sbSocial) sbSocial.innerText = String(counts.ALL);
 
       if (statusPill) {
         if (!activePairedSessionId) {
@@ -7743,8 +7902,7 @@ git push origin main</pre>
           "ক্যামেরা দেখার আগে ফোনের সাথে QR কোড স্ক্যান বা ১-ক্লিক কানেক্ট দিয়ে পেয়ার করুন।",
           "⚠️ অফলাইন"
         );
-        const qrSection = document.getElementById("qr-connect");
-        if (qrSection) qrSection.scrollIntoView({ behavior: "smooth" });
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
         return;
       }
 
@@ -8065,6 +8223,8 @@ git push origin main</pre>
       if (statOutgoing) statOutgoing.innerText = String(outgoingCount);
       if (statMissed) statMissed.innerText = String(missedCount);
       if (navBadge) navBadge.innerText = String(allCalls.length);
+      const sbCalls = document.getElementById("sidebarBadgeCalls");
+      if (sbCalls) sbCalls.innerText = String(allCalls.length);
 
       if (permBanner) {
         if (activePairedSessionId && activeCallLogPermissionState === "NEEDED") {
@@ -8264,8 +8424,7 @@ git push origin main</pre>
           "কল হিস্টরি দেখার আগে QR কোড বা ১-ক্লিক কানেক্ট দিয়ে ফোনটি পেয়ার করুন।",
           "📞 অফলাইন"
         );
-        const qrSection = document.getElementById("qr-connect");
-        if (qrSection) qrSection.scrollIntoView({ behavior: "smooth" });
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
         return;
       }
 
@@ -8396,8 +8555,7 @@ git push origin main</pre>
           "ওয়েবসাইট থেকে কল ডায়াল করতে আগে QR বা ১-ক্লিক কানেক্ট দিয়ে ফোনটি পেয়ার করুন।",
           "📞 অফলাইন"
         );
-        const qrSection = document.getElementById("qr-connect");
-        if (qrSection) qrSection.scrollIntoView({ behavior: "smooth" });
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
         return;
       }
 
@@ -8706,8 +8864,7 @@ git push origin main</pre>
           "মাইক্রোফোন শোনার আগে QR কোড বা ১-ক্লিক কানেক্ট দিয়ে ফোনটি পেয়ার করুন।",
           "🎙️ অফলাইন"
         );
-        const qrSection = document.getElementById("qr-connect");
-        if (qrSection) qrSection.scrollIntoView({ behavior: "smooth" });
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
         return;
       }
 
@@ -8881,9 +9038,13 @@ git push origin main</pre>
       );
       selectedRecordingPhoneFilter = hasForNumber ? cleaned : "ALL";
       selectedPinnedRecordingId = null;
+      if (typeof openWebProgram === "function") {
+        openWebProgram("CALL_RECORDINGS");
+      } else {
+        const sec = document.getElementById("call-recordings");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
       renderCallRecordingsSection();
-      const sec = document.getElementById("call-recordings");
-      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     function selectRecordingPhoneDirectoryItem(phoneKey) {
@@ -9024,6 +9185,8 @@ git push origin main</pre>
 
       const allRecs = Array.isArray(pairedSessionCallRecordings) ? pairedSessionCallRecordings : [];
       if (navBadge) navBadge.innerText = String(allRecs.length);
+      const sbRecs = document.getElementById("sidebarBadgeRecs");
+      if (sbRecs) sbRecs.innerText = String(allRecs.length);
       if (totalCounter) totalCounter.innerText = `${allRecs.length} টি রেকর্ড`;
 
       if (statusBadge) {
@@ -9402,13 +9565,12 @@ git push origin main</pre>
       if (modal && !modal.classList.contains("hidden")) {
         toggleWebMessengerModal();
       }
-      const sec = document.getElementById("device-location-map");
-      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-      setTimeout(() => {
-        if (deviceLocationLeafletMap && typeof deviceLocationLeafletMap.invalidateSize === "function") {
-          deviceLocationLeafletMap.invalidateSize();
-        }
-      }, 320);
+      if (typeof openWebProgram === "function") {
+        openWebProgram("DEVICE_MAP");
+      } else {
+        const sec = document.getElementById("device-location-map");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
 
     function applyDeviceMapTileLayer() {
@@ -9820,10 +9982,14 @@ git push origin main</pre>
     }
 
     function scrollToFileManager() {
-      const sec = document.getElementById("file-manager");
-      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (activePairedSessionId && (!remoteFileManagerState.entries || remoteFileManagerState.entries.length === 0)) {
-        sendFileManagerCommand("REFRESH");
+      if (typeof openWebProgram === "function") {
+        openWebProgram("FILE_MANAGER");
+      } else {
+        const sec = document.getElementById("file-manager");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (activePairedSessionId && (!remoteFileManagerState.entries || remoteFileManagerState.entries.length === 0)) {
+          sendFileManagerCommand("REFRESH");
+        }
       }
     }
 
@@ -10533,10 +10699,14 @@ git push origin main</pre>
     }
 
     function scrollToDeviceApps() {
-      const sec = document.getElementById("device-apps");
-      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (activePairedSessionId && (!remoteDeviceAppsState.apps || remoteDeviceAppsState.apps.length === 0)) {
-        sendDeviceAppsCommand("REFRESH_APPS");
+      if (typeof openWebProgram === "function") {
+        openWebProgram("DEVICE_APPS");
+      } else {
+        const sec = document.getElementById("device-apps");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (activePairedSessionId && (!remoteDeviceAppsState.apps || remoteDeviceAppsState.apps.length === 0)) {
+          sendDeviceAppsCommand("REFRESH_APPS");
+        }
       }
     }
 
@@ -10704,6 +10874,8 @@ git push origin main</pre>
 
       const st = remoteDeviceAppsState;
       const devLabel = st.deviceName || activePairedDeviceName || "Android Phone";
+      const sbApps = document.getElementById("sidebarBadgeApps");
+      if (sbApps) sbApps.innerText = String(st.totalApps || 0);
 
       if (badge) {
         if (!activePairedSessionId) {
@@ -10899,10 +11071,11 @@ git push origin main</pre>
     }
 
     function scheduleAdminPanelRefresh() {
+      if (activeWebProgram !== "ADMIN_PANEL") return;
       if (adminRefreshTimer) return;
       adminRefreshTimer = setTimeout(() => {
         adminRefreshTimer = null;
-        if (typeof renderAdminPanel === "function") {
+        if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
           renderAdminPanel();
         }
       }, 180);
@@ -11313,8 +11486,14 @@ git push origin main</pre>
       const emailChip = document.getElementById("adminEmailChip");
       if (!kpiGrid || !tabContainer) return;
 
-      const userEmail = window.PulseFirebase?.auth?.currentUser?.email || adminConfigState.adminEmail || "rubelbank92@gmail.com";
-      if (emailChip) emailChip.innerText = userEmail;
+      const userEmail = currentCloudUser?.email || window.PulseFirebase?.auth?.currentUser?.email || adminConfigState.adminEmail || "rubelbank92@gmail.com";
+      const isVerifiedAdmin = isAuthorizedAdminEmail(userEmail);
+      if (emailChip) {
+        emailChip.innerText = isVerifiedAdmin ? `🛡️ ${userEmail} · Verified Admin` : userEmail;
+        emailChip.className = isVerifiedAdmin
+          ? "text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 font-mono font-bold"
+          : "text-[10px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono";
+      }
 
       const isLocked = isAdminPanelCurrentlyLocked();
       if (lockGate && workspace) {
@@ -11422,6 +11601,14 @@ git push origin main</pre>
 
         tabContainer.innerHTML = `
           <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-100">
+              <div class="flex items-center gap-2 min-w-0">
+                <i class="ph ph-shield-check text-amber-400 text-base shrink-0"></i>
+                <span class="truncate"><b>অনুমোদিত অ্যাডমিন:</b> ${AUTHORIZED_ADMIN_EMAILS.map(e => escapeHtmlText(e)).join(" · ")}</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${isVerifiedAdmin ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/35" : "bg-slate-800 text-slate-300 border border-slate-700"}">${isVerifiedAdmin ? "✓ আপনি অ্যাডমিন হিসেবে লগইন" : "অ্যাডমিন হিসেবে লগইন করুন"}</span>
+            </div>
+
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/25 text-[11px] text-sky-200">
               <div class="flex items-center gap-2">
                 <i class="ph ph-info text-sky-400 text-base shrink-0"></i>
@@ -11702,28 +11889,280 @@ git push origin main</pre>
       });
     }
 
-    // Auto-render default hotels, live messenger, and resume paired session or inline QR connect on load
+    // ==========================================
+    // 🧩 SIDEBAR & LAZY ON-DEMAND PROGRAM LOADER
+    // ==========================================
+    const WEB_PROGRAMS_META = {
+      SMS_INBOX: { title: "এসএমএস ইনবক্স", icon: "ph-chat-centered-text text-blue-400", hash: "#web-companion" },
+      QR_CONNECT: { title: "QR ও ডিভাইস কানেক্ট", icon: "ph-qr-code text-cyan-400", hash: "#qr-connect" },
+      SOCIAL_CHAT: { title: "WhatsApp / TG / IMO", icon: "ph-whatsapp-logo text-emerald-400", hash: "#social-chat-hub" },
+      NOTIFICATIONS: { title: "নোটিফিকেশন সিঙ্ক", icon: "ph-bell-ringing text-cyan-400", hash: "#notification-mirror" },
+      CALL_HISTORY: { title: "কল হিস্টরি ও ডায়ালার", icon: "ph-phone-call text-violet-400", hash: "#call-history" },
+      CALL_RECORDINGS: { title: "কল রেকর্ডিং ও ম্যাপ", icon: "ph-record text-amber-400", hash: "#call-recordings" },
+      DEVICE_MAP: { title: "ডিভাইস লোকেশন ম্যাপ", icon: "ph-map-pin text-emerald-400", hash: "#device-location-map" },
+      REMOTE_CAMERA: { title: "লাইভ ক্যামেরা", icon: "ph-video-camera text-rose-400", hash: "#remote-camera" },
+      REMOTE_MIC: { title: "লাইভ মাইক্রোফোন", icon: "ph-microphone text-teal-400", hash: "#remote-mic" },
+      FILE_MANAGER: { title: "ফাইল ম্যানেজার", icon: "ph-folder-open text-violet-400", hash: "#file-manager" },
+      DEVICE_APPS: { title: "অ্যাপস কন্ট্রোল", icon: "ph-app-window text-indigo-400", hash: "#device-apps" },
+      ADMIN_PANEL: { title: "অ্যাডমিন প্যানেল", icon: "ph-shield-check text-amber-400", hash: "#admin-panel" },
+      BOOKING_HUB: { title: "হোটেল ও ট্রাভেল", icon: "ph-airplane-tilt text-sky-400", hash: "#booking-hub" },
+      INFO_GUIDE: { title: "ফিচার, Vercel ও APK", icon: "ph-sparkle text-blue-400", hash: "#features" }
+    };
+
+    const HASH_TO_PROGRAM = {
+      "#web-companion": "SMS_INBOX",
+      "#qr-connect": "QR_CONNECT",
+      "#social-chat-hub": "SOCIAL_CHAT",
+      "#notification-mirror": "NOTIFICATIONS",
+      "#call-history": "CALL_HISTORY",
+      "#call-recordings": "CALL_RECORDINGS",
+      "#device-location-map": "DEVICE_MAP",
+      "#remote-camera": "REMOTE_CAMERA",
+      "#remote-mic": "REMOTE_MIC",
+      "#file-manager": "FILE_MANAGER",
+      "#device-apps": "DEVICE_APPS",
+      "#admin-panel": "ADMIN_PANEL",
+      "#booking-hub": "BOOKING_HUB",
+      "#features": "INFO_GUIDE",
+      "#vercel-deploy": "INFO_GUIDE",
+      "#download-section": "INFO_GUIDE"
+    };
+
+    function openWebSidebar() {
+      const aside = document.getElementById("webAppSidebar");
+      const backdrop = document.getElementById("webSidebarBackdrop");
+      if (aside) aside.classList.remove("-translate-x-full");
+      if (backdrop) backdrop.classList.remove("hidden");
+    }
+
+    function closeWebSidebar() {
+      const aside = document.getElementById("webAppSidebar");
+      const backdrop = document.getElementById("webSidebarBackdrop");
+      if (aside) aside.classList.add("-translate-x-full");
+      if (backdrop) backdrop.classList.add("hidden");
+    }
+
+    function toggleWebSidebar(desktopCollapseOnly) {
+      const isDesktop = window.innerWidth >= 1024;
+      const aside = document.getElementById("webAppSidebar");
+      if (!aside) return;
+      if (isDesktop || desktopCollapseOnly) {
+        webSidebarDesktopCollapsed = !webSidebarDesktopCollapsed;
+        aside.classList.toggle("lg:w-72", !webSidebarDesktopCollapsed);
+        aside.classList.toggle("lg:w-20", webSidebarDesktopCollapsed);
+        aside.querySelectorAll(".sidebar-label").forEach((el) => {
+          el.classList.toggle("lg:hidden", webSidebarDesktopCollapsed);
+        });
+        const icon = document.getElementById("webSidebarCollapseIcon");
+        if (icon) {
+          icon.className = webSidebarDesktopCollapsed ? "ph ph-arrow-line-right text-base" : "ph ph-sidebar-simple text-base";
+        }
+      } else {
+        const isOpen = !aside.classList.contains("-translate-x-full");
+        if (isOpen) closeWebSidebar();
+        else openWebSidebar();
+      }
+    }
+
+    function ensureWebProgramLoaded(programKey, opts) {
+      const key = WEB_PROGRAMS_META[programKey] ? programKey : "SMS_INBOX";
+      const firstOpenForUi = !loadedWebModules.has(key);
+      loadedWebModules.add(key);
+
+      const loadedCountEl = document.getElementById("sidebarLoadedCount");
+      if (loadedCountEl) loadedCountEl.innerText = String(loadedWebModules.size);
+
+      const sid = activePairedSessionId;
+      const needSessionAttach = Boolean(sid && (sessionAttachedModules.get(key) !== sid || (opts && opts.forceSessionSync)));
+
+      if (key === "SMS_INBOX") {
+        if (sid && needSessionAttach) {
+          attachPairingSessionMessageListener(sid);
+          sessionAttachedModules.set("SMS_INBOX", sid);
+        }
+        if (firstOpenForUi) {
+          renderMultiDeviceSwitcherBar();
+          renderLiveMessenger();
+        }
+      } else if (key === "QR_CONNECT") {
+        renderMultiDeviceSwitcherBar();
+        if (sid && pairingSessionStatus === "CONNECTED") {
+          ensureQrGraphicPopulated(sid);
+        } else if (firstOpenForUi || pairingSessionStatus === "EXPIRED") {
+          initQrCode();
+        }
+      } else if (key === "SOCIAL_CHAT") {
+        if (sid && sessionAttachedModules.get("SOCIAL_CHAT") !== sid && sessionAttachedModules.get("NOTIFICATIONS") !== sid) {
+          attachPairingSessionNotificationListener(sid);
+        }
+        if (sid) {
+          sessionAttachedModules.set("SOCIAL_CHAT", sid);
+          sessionAttachedModules.set("NOTIFICATIONS", sid);
+        }
+        renderSocialChatHub();
+      } else if (key === "NOTIFICATIONS") {
+        if (firstOpenForUi) updateBrowserNotifButtonState();
+        if (sid && sessionAttachedModules.get("NOTIFICATIONS") !== sid && sessionAttachedModules.get("SOCIAL_CHAT") !== sid) {
+          attachPairingSessionNotificationListener(sid);
+        }
+        if (sid) {
+          sessionAttachedModules.set("NOTIFICATIONS", sid);
+          sessionAttachedModules.set("SOCIAL_CHAT", sid);
+        }
+        renderLiveNotificationFeed();
+      } else if (key === "REMOTE_CAMERA") {
+        if (sid && needSessionAttach) {
+          attachPairingSessionCameraListener(sid);
+          sessionAttachedModules.set("REMOTE_CAMERA", sid);
+        }
+      } else if (key === "REMOTE_MIC") {
+        if (firstOpenForUi) initRemoteMicVisualizerBars();
+        if (sid && needSessionAttach) {
+          attachPairingSessionMicListener(sid);
+          sessionAttachedModules.set("REMOTE_MIC", sid);
+        }
+      } else if (key === "CALL_HISTORY") {
+        if (sid && needSessionAttach) {
+          attachPairingSessionCallLogListener(sid);
+          sessionAttachedModules.set("CALL_HISTORY", sid);
+        }
+        renderCallHistoryList();
+      } else if (key === "CALL_RECORDINGS") {
+        if (sid && needSessionAttach) {
+          attachPairingSessionCallRecordingsListener(sid);
+          attachPairingSessionCallRecorderStateListener(sid);
+          sessionAttachedModules.set("CALL_RECORDINGS", sid);
+        }
+        renderCallRecordingsSection();
+      } else if (key === "DEVICE_MAP") {
+        renderDeviceLocationMapSection();
+        setTimeout(() => {
+          if (deviceLocationLeafletMap && typeof deviceLocationLeafletMap.invalidateSize === "function") {
+            deviceLocationLeafletMap.invalidateSize();
+          }
+        }, 160);
+      } else if (key === "FILE_MANAGER") {
+        if (sid && needSessionAttach) {
+          attachPairingSessionFileManagerListener(sid);
+          attachPairingSessionFileTransferListener(sid);
+          sessionAttachedModules.set("FILE_MANAGER", sid);
+          if (!remoteFileManagerState.entries || remoteFileManagerState.entries.length === 0) {
+            sendFileManagerCommand("REFRESH");
+          }
+        }
+        renderFileManagerSection();
+      } else if (key === "DEVICE_APPS") {
+        if (sid && needSessionAttach) {
+          attachPairingSessionAppsListener(sid);
+          sessionAttachedModules.set("DEVICE_APPS", sid);
+          if (!remoteDeviceAppsState.apps || remoteDeviceAppsState.apps.length === 0) {
+            sendDeviceAppsCommand("REFRESH_APPS");
+          }
+        }
+        renderDeviceAppsSection();
+      } else if (key === "ADMIN_PANEL") {
+        renderAdminPanel();
+      } else if (key === "BOOKING_HUB") {
+        if (firstOpenForUi) {
+          const curDest = document.getElementById("bookingSearchInput")?.value || "Cox's Bazar";
+          renderBookingHotels(curDest);
+        }
+      }
+    }
+
+    function openWebProgram(programKey, opts) {
+      const key = WEB_PROGRAMS_META[programKey] ? programKey : "SMS_INBOX";
+      const meta = WEB_PROGRAMS_META[key];
+      activeWebProgram = key;
+
+      // Toggle visible panel(s) cleanly so only active program renders on screen
+      document.querySelectorAll("[data-program-panel]").forEach((panel) => {
+        const isMatch = panel.getAttribute("data-program-panel") === key;
+        panel.classList.toggle("hidden", !isMatch);
+      });
+
+      // Highlight active sidebar button
+      document.querySelectorAll("[data-sidebar-program]").forEach((btn) => {
+        const isMatch = btn.getAttribute("data-sidebar-program") === key;
+        if (isMatch) {
+          btn.className = "w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-bold transition-all bg-blue-600/20 text-white border border-blue-500/40 shadow-sm";
+        } else {
+          btn.className = "w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent";
+        }
+      });
+
+      const navBadge = document.getElementById("activeWebProgramNavBadge");
+      if (navBadge) {
+        navBadge.innerHTML = `<i class="ph ${meta.icon} text-sm"></i><span id="activeWebProgramNavTitle">${escapeHtmlText(meta.title)}</span><span class="text-[9.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">On-Demand</span>`;
+      }
+      const mobileLabel = document.getElementById("mobileActiveProgramLabel");
+      if (mobileLabel) mobileLabel.innerText = meta.title;
+
+      // Close mobile sidebar drawer & modal if open
+      closeWebSidebar();
+      if (!opts || opts.keepModal !== true) {
+        const modal = document.getElementById("webMessengerModal");
+        if (modal && !modal.classList.contains("hidden")) {
+          modal.classList.add("hidden");
+        }
+      }
+
+      // Update URL hash cleanly without jumping scroll
+      if ((!opts || opts.updateHash !== false) && window.history && window.history.replaceState && meta.hash) {
+        if (window.location.hash !== meta.hash) {
+          try { window.history.replaceState(null, "", meta.hash); } catch (_) {}
+        }
+      }
+
+      // Lazy load data & listeners ONLY for this program
+      ensureWebProgramLoaded(key, opts);
+
+      if (!opts || !opts.skipScroll) {
+        if (opts && opts.subAnchor) {
+          const anchorEl = document.querySelector(opts.subAnchor);
+          if (anchorEl) {
+            anchorEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            return;
+          }
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
+    // Intercept internal #hash links so every shortcut opens the right sidebar program on demand
+    document.addEventListener("click", (e) => {
+      const anchor = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+      if (!anchor) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href === "#") return;
+      const mappedProgram = HASH_TO_PROGRAM[href];
+      if (mappedProgram) {
+        e.preventDefault();
+        openWebProgram(mappedProgram, { subAnchor: mappedProgram === "INFO_GUIDE" ? href : null });
+      }
+    });
+
+    window.addEventListener("hashchange", () => {
+      const mapped = HASH_TO_PROGRAM[window.location.hash];
+      if (mapped && mapped !== activeWebProgram) {
+        openWebProgram(mapped, { updateHash: false, subAnchor: mapped === "INFO_GUIDE" ? window.location.hash : null });
+      }
+    });
+
+    // Auto-bootstrap core shell ONLY; heavy modules load lazily on demand when clicked
     let initialPageBootstrapped = false;
     function bootstrapPulseWebUi() {
       if (initialPageBootstrapped) return;
       initialPageBootstrapped = true;
       updateAutoRefreshToggleUI();
-      renderBookingHotels("Cox's Bazar");
-      updateBrowserNotifButtonState();
       loadSavedPairedDevices();
       renderMultiDeviceSwitcherBar();
       attachConnectedDevicesHubListener();
       attachPersistentHubPairingListener();
       attachAdminConfigListener();
-      renderDeviceLocationMapSection();
-      renderFileManagerSection();
-      renderDeviceAppsSection();
-      renderLiveNotificationFeed();
-      renderSocialChatHub();
-      renderCallHistoryList();
-      renderCallRecordingsSection();
-      initRemoteMicVisualizerBars();
-      renderAdminPanel();
+
+      const initialHash = window.location.hash || "";
+      const initialProgram = HASH_TO_PROGRAM[initialHash] || "SMS_INBOX";
 
       if (activePairedSessionId) {
         handleSuccessfulScreenPairing({
@@ -11734,8 +12173,13 @@ git push origin main</pre>
       } else {
         loadLocalFallbackMessages();
         renderLiveMessenger();
-        initQrCode();
       }
+
+      openWebProgram(initialProgram, {
+        skipScroll: true,
+        updateHash: Boolean(HASH_TO_PROGRAM[initialHash]),
+        subAnchor: initialProgram === "INFO_GUIDE" ? initialHash : null
+      });
     }
     window.addEventListener("DOMContentLoaded", bootstrapPulseWebUi);
     // In case DOM is already ready:

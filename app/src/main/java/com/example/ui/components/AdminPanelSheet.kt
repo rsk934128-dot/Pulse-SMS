@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.AdminPanelConfig
 import com.example.data.repository.ConnectedPeerDevice
 import com.example.data.repository.PairedSessionRecord
+import com.example.data.repository.QrPairingManager
 import com.example.data.repository.WebSyncEvent
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -234,6 +235,8 @@ fun AdminPanelSheet(
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                val effectiveAdminEmail = adminEmail.ifBlank { adminConfig.adminEmail }
+                                val isVerifiedAdmin = QrPairingManager.isAuthorizedAdminEmail(effectiveAdminEmail)
                                 Text(
                                     text = if (isBn) "অ্যাডমিন কন্ট্রোল প্যানেল" else "Admin Command Center",
                                     color = Color.White,
@@ -242,10 +245,41 @@ fun AdminPanelSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = effectiveAdminEmail,
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isVerifiedAdmin) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = Color(0xFFF59E0B).copy(alpha = 0.22f)
+                                        ) {
+                                            Text(
+                                                text = if (isBn) "✓ অ্যাডমিন" else "✓ ADMIN",
+                                                color = Color(0xFFFCD34D),
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
-                                    text = adminEmail.ifBlank { adminConfig.adminEmail },
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 11.sp,
+                                    text = if (isBn) {
+                                        "অনুমোদিত: ${QrPairingManager.AUTHORIZED_ADMIN_EMAILS.joinToString(" · ")}"
+                                    } else {
+                                        "Admins: ${QrPairingManager.AUTHORIZED_ADMIN_EMAILS.joinToString(" · ")}"
+                                    },
+                                    color = Color(0xFF64748B),
+                                    fontSize = 9.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.auth.EmailAccountSession
 import com.example.data.repository.ProfileAvatarSelection
+import com.example.data.repository.QrPairingManager
 import com.example.ui.auth.GoogleSignInButton
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CoroutineScope
@@ -256,14 +257,36 @@ fun HomeSidebarDrawerSheet(
 
                                     Spacer(modifier = Modifier.width(10.dp))
 
+                                    val isAdminAccount = QrPairingManager.isAuthorizedAdminEmail(effectiveEmail)
                                     Column(modifier = Modifier.weight(1f, fill = false)) {
-                                        Text(
-                                            text = effectiveDisplayName,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = effectiveDisplayName,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (isAdminAccount) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = Color(0xFFF59E0B).copy(alpha = 0.2f),
+                                                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
+                                                ) {
+                                                    Text(
+                                                        text = "ADMIN",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color(0xFFB45309),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
                                             text = effectiveEmail ?: (if (isBn) "গুগল বা জিমেইল পাসওয়ার্ডে লগইন করুন" else "Sign in with Google or Gmail"),
                                             fontSize = 11.5.sp,

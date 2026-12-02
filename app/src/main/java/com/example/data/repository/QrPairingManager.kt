@@ -190,6 +190,16 @@ data class AdminPanelConfig(
 object QrPairingManager {
     private const val TAG = "QrPairingManager"
     const val HUB_SESSION_ID = "pulse_pair_instant_one_shot"
+    val AUTHORIZED_ADMIN_EMAILS = listOf(
+        "rubelbank92@gmail.com",
+        "rubels1k994@gmail.com"
+    )
+
+    fun isAuthorizedAdminEmail(email: String?): Boolean {
+        val clean = email?.trim()?.lowercase(Locale.US) ?: return false
+        return AUTHORIZED_ADMIN_EMAILS.any { it.equals(clean, ignoreCase = true) }
+    }
+
     private const val PREFS_NAME = "pulse_pairing_prefs"
     private const val KEY_ACTIVE_SESSION_ID = "active_pairing_session_id"
     private const val KEY_ACTIVE_DEVICE_NAME = "active_device_name"
