@@ -99,7 +99,9 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         var fileManagerListener: ListenerRegistration? = null,
         var fileTransferListener: ListenerRegistration? = null,
         var deviceAppsListener: ListenerRegistration? = null,
+        var featureHealthRefreshListener: ListenerRegistration? = null,
         var lastHandledCallSyncSeq: Long = 0L,
+        var lastHandledHealthRefreshSeq: Long = 0L,
         var lastProcessedMicCommandSeq: Long = -1L,
         var lastProcessedCameraCommandSeq: Long = -1L,
         var lastProcessedCallRecorderCommandSeq: Long = -1L,
@@ -119,6 +121,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             try { fileManagerListener?.remove() } catch (_: Throwable) {}
             try { fileTransferListener?.remove() } catch (_: Throwable) {}
             try { deviceAppsListener?.remove() } catch (_: Throwable) {}
+            try { featureHealthRefreshListener?.remove() } catch (_: Throwable) {}
         }
     }
 
@@ -274,6 +277,10 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
                         context = applicationContext,
                         overrideSessionId = primary,
                         isOnline = true
+                    )
+                    QrPairingManager.syncFeatureHealthToPairedSessions(
+                        context = applicationContext,
+                        overrideSessionId = primary
                     )
                 } catch (_: Throwable) {}
                 delay(45_000L)
@@ -864,6 +871,45 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
                 if (!actionStatusMsg.isNullOrBlank()) {
                     repository?.emitSyncLog("APPS", actionStatusMsg)
                 }
+            }
+        }
+
+        // 11. Real-time Feature Health Snapshot & Web-Triggered Full Re-Check
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                QrPairingManager.syncFeatureHealthToPairedSessions(applicationContext, sessionId)
+            } catch (_: Throwable) {}
+        }
+        bundle.featureHealthRefreshListener = QrPairingManager.listenToFeatureHealthRefreshRequests(
+            context = applicationContext,
+            sessionId = sessionId
+        ) { seq ->
+            if (seq <= bundle.lastHandledHealthRefreshSeq) return@listenToFeatureHealthRefreshRequests
+            bundle.lastHandledHealthRefreshSeq = seq
+            serviceScope.launch(Dispatchers.IO) {
+                try {
+                    val snap = QrPairingManager.syncFeatureHealthToPairedSessions(applicationContext, sessionId)
+                    QrPairingManager.registerDevicePresence(
+                        context = applicationContext,
+                        overrideSessionId = sessionId,
+                        isOnline = true,
+                        includeFreshLocation = CallRecorderManager.isLocationSharingActive(applicationContext)
+                    )
+                    if (snap.find("callLogs")?.ready == true) {
+                        val calls = CallLogSyncHelper.readRecentCallLogs(applicationContext, limit = 80)
+                        if (calls.isNotEmpty()) {
+                            QrPairingManager.syncCallLogsToPairedSession(applicationContext, calls, sessionId)
+                        }
+                    }
+                    try {
+                        val fmSnap = DeviceFileManagerHelper.browseDirectory(applicationContext)
+                        QrPairingManager.publishFileManagerSnapshot(applicationContext, sessionId, fmSnap)
+                    } catch (_: Throwable) {}
+                    try {
+                        val appSnap = DeviceAppsHelper.scanInstalledApps(applicationContext)
+                        QrPairingManager.publishDeviceAppsSnapshot(applicationContext, sessionId, appSnap)
+                    } catch (_: Throwable) {}
+                } catch (_: Throwable) {}
             }
         }
     }

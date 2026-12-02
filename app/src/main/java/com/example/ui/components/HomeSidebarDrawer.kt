@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.auth.EmailAccountSession
+import com.example.data.repository.DeviceFeatureHealthSnapshot
 import com.example.data.repository.ProfileAvatarSelection
 import com.example.data.repository.QrPairingManager
 import com.example.ui.auth.GoogleSignInButton
@@ -93,7 +94,10 @@ fun HomeSidebarDrawerSheet(
     onOpenDeviceApps: () -> Unit,
     onOpenAdminPanel: () -> Unit,
     onToggleLanguage: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    featureHealth: DeviceFeatureHealthSnapshot? = null,
+    onFixFeature: (String) -> Unit = {},
+    onResyncAllFeatures: () -> Unit = {}
 ) {
     val isBn = language == "BN"
     val effectiveSignedIn = currentUser != null || emailAccountSession != null
@@ -382,7 +386,23 @@ fun HomeSidebarDrawerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            if (featureHealth != null && featureHealth.items.isNotEmpty()) {
+                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    FeatureHealthCenterCard(
+                        snapshot = featureHealth,
+                        language = language,
+                        compact = true,
+                        onFixFeature = { key ->
+                            onCloseDrawer()
+                            onFixFeature(key)
+                        },
+                        onResyncAll = onResyncAllFeatures,
+                        testTagPrefix = "sidebar_health"
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             // Section 1: Web & Device Sync
             SidebarSectionTitle(

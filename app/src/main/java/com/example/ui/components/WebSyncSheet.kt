@@ -76,6 +76,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.repository.DeviceFeatureHealthSnapshot
 import com.example.data.repository.MirroredNotificationItem
 import com.example.data.repository.WebSyncEvent
 import java.text.SimpleDateFormat
@@ -141,6 +142,9 @@ fun WebSyncSheet(
     onOpenDeviceApps: () -> Unit = {},
     onOpenMultiDevice: () -> Unit = {},
     onOpenAdminPanel: () -> Unit = {},
+    featureHealth: DeviceFeatureHealthSnapshot? = null,
+    onFixFeature: (String) -> Unit = {},
+    onResyncAllFeatures: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -338,6 +342,18 @@ fun WebSyncSheet(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            if (featureHealth != null && featureHealth.items.isNotEmpty()) {
+                FeatureHealthCenterCard(
+                    snapshot = featureHealth,
+                    language = language,
+                    compact = false,
+                    onFixFeature = onFixFeature,
+                    onResyncAll = onResyncAllFeatures,
+                    testTagPrefix = "websync_health"
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             Button(
                 onClick = onOpenAdminPanel,

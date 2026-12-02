@@ -1,14 +1,19 @@
 package com.example.data.repository
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.util.Log
+import androidx.core.content.ContextCompat
+import java.security.MessageDigest
 import com.example.R
 import com.example.data.local.AppDatabase
 import com.example.data.model.MessageEntity
@@ -16,6 +21,10 @@ import com.example.data.remote.FirebaseSyncRepository
 import com.example.telephony.CallLogSyncHelper
 import com.example.telephony.CallRecorderManager
 import com.example.telephony.DeviceCallLogItem
+import com.example.telephony.DeviceFileManagerHelper
+import com.example.telephony.PulseKeepAliveService
+import com.example.telephony.PulseNotificationListenerService
+import com.example.telephony.SmsPermissionManager
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -187,6 +196,27 @@ data class AdminPanelConfig(
     val updatedBy: String = "ANDROID_ADMIN"
 )
 
+data class FeatureHealthStatus(
+    val key: String,
+    val ready: Boolean,
+    val code: String,
+    val titleBn: String,
+    val titleEn: String,
+    val reasonBn: String,
+    val reasonEn: String,
+    val customFolderReady: Boolean = true,
+    val batteryUnrestricted: Boolean = true
+)
+
+data class DeviceFeatureHealthSnapshot(
+    val items: List<FeatureHealthStatus>,
+    val readyCount: Int,
+    val totalCount: Int,
+    val updatedAtMs: Long
+) {
+    fun find(key: String): FeatureHealthStatus? = items.firstOrNull { it.key == key }
+}
+
 object QrPairingManager {
     private const val TAG = "QrPairingManager"
     const val HUB_SESSION_ID = "pulse_pair_instant_one_shot"
@@ -223,10 +253,39 @@ object QrPairingManager {
             .build()
     }
 
+    private fun computeStableAndroidDeviceId(context: Context): String? {
+        return try {
+            val androidId = Settings.Secure.getString(
+                context.applicationContext.contentResolver,
+                Settings.Secure.ANDROID_ID
+            )?.trim()
+            if (androidId.isNullOrBlank() || androidId == "9774d56d682e549c") return null
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest("pulse_sms_device:$androidId".toByteArray(Charsets.UTF_8))
+            val hex = digest.joinToString("") { "%02x".format(it) }.take(10)
+            "dev_$hex"
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun getOrCreateDeviceId(context: Context): String {
         return try {
-            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val appCtx = context.applicationContext ?: context
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val existing = prefs.getString(KEY_DEVICE_ID, null)?.takeIf { it.isNotBlank() }
+            val stable = computeStableAndroidDeviceId(appCtx)
+            if (stable != null) {
+                if (existing != null && existing != stable) {
+                    prefs.edit()
+                        .putString("legacy_random_device_id", existing)
+                        .putString(KEY_DEVICE_ID, stable)
+                        .apply()
+                } else if (existing == null) {
+                    prefs.edit().putString(KEY_DEVICE_ID, stable).apply()
+                }
+                return stable
+            }
             if (existing != null) return existing
             val created = "dev_" + UUID.randomUUID().toString().replace("-", "").take(10)
             prefs.edit().putString(KEY_DEVICE_ID, created).apply()
@@ -234,6 +293,69 @@ object QrPairingManager {
         } catch (_: Throwable) {
             "dev_${Build.ID.replace(Regex("[^a-zA-Z0-9_-]"), "").take(10).ifBlank { "android" }}"
         }
+    }
+
+    private fun deduplicateConnectedPeerDevices(items: List<ConnectedPeerDevice>): List<ConnectedPeerDevice> {
+        if (items.size <= 1) return items
+        val sorted = items.sortedWith(
+            compareByDescending<ConnectedPeerDevice> { it.isOnline }
+                .thenByDescending { it.isPaired }
+                .thenByDescending { it.updatedAtMs }
+                .thenByDescending { it.lastSeenMs }
+        )
+        val byDeviceId = LinkedHashMap<String, ConnectedPeerDevice>()
+        for (item in sorted) {
+            val key = item.deviceId.trim().lowercase(Locale.ROOT).ifBlank { item.sessionId.trim() }
+            if (key.isBlank()) continue
+            val prev = byDeviceId[key]
+            if (prev == null) {
+                byDeviceId[key] = item
+            } else {
+                byDeviceId[key] = prev.copy(
+                    isOnline = prev.isOnline || item.isOnline,
+                    isPaired = prev.isPaired || item.isPaired,
+                    latitude = prev.latitude ?: item.latitude,
+                    longitude = prev.longitude ?: item.longitude,
+                    locationLabel = prev.locationLabel ?: item.locationLabel,
+                    updatedAtMs = maxOf(prev.updatedAtMs, item.updatedAtMs),
+                    lastSeenMs = maxOf(prev.lastSeenMs, item.lastSeenMs)
+                )
+            }
+        }
+        val result = mutableListOf<ConnectedPeerDevice>()
+        val seenSignatures = mutableMapOf<String, Int>()
+        for (item in byDeviceId.values) {
+            val cleanName = item.deviceName.trim().lowercase(Locale.ROOT)
+            val cleanOs = item.osVersion.trim().lowercase(Locale.ROOT)
+            val sig = if (cleanName.isNotBlank() && cleanName != "android device" && cleanName != "android phone") {
+                "$cleanName|$cleanOs"
+            } else {
+                ""
+            }
+            if (sig.isNotEmpty()) {
+                val prevIdx = seenSignatures[sig]
+                if (prevIdx != null) {
+                    val prev = result[prevIdx]
+                    // Collapse duplicate offline/reinstalled copy of the exact same device model+OS
+                    if (!prev.isOnline || !item.isOnline || (prev.firstInstalledAtMs > 0L && prev.firstInstalledAtMs == item.firstInstalledAtMs)) {
+                        result[prevIdx] = prev.copy(
+                            isOnline = prev.isOnline || item.isOnline,
+                            isPaired = prev.isPaired || item.isPaired,
+                            latitude = prev.latitude ?: item.latitude,
+                            longitude = prev.longitude ?: item.longitude,
+                            locationLabel = prev.locationLabel ?: item.locationLabel,
+                            updatedAtMs = maxOf(prev.updatedAtMs, item.updatedAtMs),
+                            lastSeenMs = maxOf(prev.lastSeenMs, item.lastSeenMs)
+                        )
+                        continue
+                    }
+                } else {
+                    seenSignatures[sig] = result.size
+                }
+            }
+            result.add(item)
+        }
+        return result
     }
 
     fun getDeviceDisplayName(): String {
@@ -630,6 +752,9 @@ object QrPairingManager {
                 } else {
                     publishCallLogPermissionStatus(appContext, sessionId, "NEEDED")
                 }
+            } catch (_: Throwable) {}
+            try {
+                syncFeatureHealthToPairedSessions(appContext, sessionId)
             } catch (_: Throwable) {}
         }
 
@@ -2477,6 +2602,21 @@ object QrPairingManager {
                         .document(deviceId)
                         .set(payload, SetOptions.merge())
                         .await()
+                    val legacyId = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .getString("legacy_random_device_id", null)
+                        ?.takeIf { it.isNotBlank() && it != deviceId }
+                    if (legacyId != null) {
+                        try {
+                            fs.collection("pairing_sessions")
+                                .document(HUB_SESSION_ID)
+                                .collection("devices")
+                                .document(legacyId)
+                                .delete()
+                                .await()
+                            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                                .edit().remove("legacy_random_device_id").apply()
+                        } catch (_: Throwable) {}
+                    }
                     ok = true
                 } catch (e: Exception) {
                     Log.w(TAG, "Device presence Firestore write error: ${e.message}")
@@ -2575,7 +2715,7 @@ object QrPairingManager {
                                     lastSeenMs = lastSeenMs,
                                     isPaired = pairedFlag
                                 )
-                            }.sortedWith(compareByDescending<ConnectedPeerDevice> { it.isOnline }.thenByDescending { it.updatedAtMs })
+                            }.let { deduplicateConnectedPeerDevices(it) }
                             onUpdated(parsed)
                         }
                 } catch (t: Throwable) {
@@ -2952,7 +3092,7 @@ object QrPairingManager {
                     } while (!pageToken.isNullOrBlank() && pageCalls < 5 && !cancelled.get())
 
                     if (items.isNotEmpty()) {
-                        val sorted = items.sortedWith(compareByDescending<ConnectedPeerDevice> { it.isOnline }.thenByDescending { it.updatedAtMs })
+                        val sorted = deduplicateConnectedPeerDevices(items)
                         withContext(Dispatchers.Main) {
                             if (!cancelled.get()) onUpdated(sorted)
                         }
@@ -3873,5 +4013,384 @@ object QrPairingManager {
             Log.w(TAG, "Force disconnect remote notice: ${t.message}")
         }
         ok
+    }
+
+    fun inspectDeviceFeatureHealth(context: Context): DeviceFeatureHealthSnapshot {
+        val appContext = context.applicationContext ?: context
+        val nowMs = System.currentTimeMillis()
+
+        val hasSms = SmsPermissionManager.hasEssentialSmsPermissions(appContext)
+        val hasSendSms = ContextCompat.checkSelfPermission(appContext, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+        val hasNotifAccess = PulseNotificationListenerService.isNotificationAccessEnabled(appContext)
+        val hasCallLog = CallLogSyncHelper.hasCallLogPermission(appContext)
+        val hasMic = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val hasPhoneState = CallRecorderManager.hasPhoneStatePermission(appContext)
+        val hasCam = ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val hasLocPerm = CallRecorderManager.hasLocationPermission(appContext)
+        val isSysGpsOn = CallRecorderManager.isSystemLocationEnabled(appContext)
+        val isLocSharingOn = CallRecorderManager.isLiveLocationSharingEnabled(appContext)
+        val isLocReady = hasLocPerm && isSysGpsOn && isLocSharingOn
+        val hasCustomFolder = DeviceFileManagerHelper.hasCustomFolderAccess(appContext)
+        val isKeepAliveActive = PulseKeepAliveService.isAlwaysActiveEnabled(appContext) &&
+            PulseKeepAliveService.isServiceRunning.value
+        val isBatteryOk = PulseKeepAliveService.isIgnoringBatteryOptimizations(appContext)
+        val isKeepAliveReady = isKeepAliveActive && isBatteryOk
+
+        val smsItem = FeatureHealthStatus(
+            key = "sms",
+            ready = hasSms,
+            code = if (hasSms && hasSendSms) "OK" else if (hasSms) "SEND_MISSING" else "PERMISSION_NEEDED",
+            titleBn = "SMS ও ওয়েব চ্যাট",
+            titleEn = "SMS & Web Inbox",
+            reasonBn = when {
+                hasSms && hasSendSms -> "এসএমএস পড়া ও পাঠানো দুটোই লাইভ চালু আছে"
+                hasSms -> "এসএমএস আসছে; ওয়েব থেকে রিপ্লাই পাঠাতে SEND_SMS পারমিশন দিন"
+                else -> "মোবাইলে SMS ও Contacts পারমিশন দিন নাহলে মেসেজ ওয়েবে সিঙ্ক হবে না"
+            },
+            reasonEn = when {
+                hasSms && hasSendSms -> "SMS read & send active in real time"
+                hasSms -> "Reading works; grant SEND_SMS to reply from website"
+                else -> "Grant SMS permissions on mobile to sync inbox"
+            }
+        )
+
+        val notifItem = FeatureHealthStatus(
+            key = "notifications",
+            ready = hasNotifAccess,
+            code = if (hasNotifAccess) "OK" else "NOTIFICATION_ACCESS_OFF",
+            titleBn = "WhatsApp · TG · IMO ও নোটিফিকেশন",
+            titleEn = "Social & App Notifications",
+            reasonBn = if (hasNotifAccess) {
+                "WhatsApp, Telegram, IMO, Messenger ও নোটিফিকেশন লাইভ মিরর হচ্ছে"
+            } else {
+                "ফোনে 'Notification Access' বন্ধ আছে (সেটিংসে Pulse SMS চালু করুন)"
+            },
+            reasonEn = if (hasNotifAccess) {
+                "Notification Access is active for WhatsApp, TG, IMO & apps"
+            } else {
+                "Notification Access is OFF on mobile; enable Pulse SMS in Settings"
+            }
+        )
+
+        val callLogsItem = FeatureHealthStatus(
+            key = "callLogs",
+            ready = hasCallLog,
+            code = if (hasCallLog) "OK" else "PERMISSION_NEEDED",
+            titleBn = "কল হিস্টরি ও ডায়ালার",
+            titleEn = "Call History & Dialer",
+            reasonBn = if (hasCallLog) {
+                "ফোনের কল হিস্টরি লাইভ সিঙ্ক হচ্ছে"
+            } else {
+                "মোবাইলে কল লগ (READ_CALL_LOG) পারমিশন দিন"
+            },
+            reasonEn = if (hasCallLog) {
+                "Call history syncing live"
+            } else {
+                "Grant Call Log permission on mobile"
+            }
+        )
+
+        val callRecorderItem = FeatureHealthStatus(
+            key = "callRecorder",
+            ready = hasMic,
+            code = when {
+                hasMic && hasPhoneState -> "OK"
+                hasMic -> "AUTO_PHONE_PERMISSION_OPTIONAL"
+                else -> "PERMISSION_NEEDED"
+            },
+            titleBn = "কল রেকর্ডিং ও নাম্বার ম্যাপ",
+            titleEn = "Call Recorder & Number Map",
+            reasonBn = when {
+                hasMic && hasPhoneState -> "কল রেকর্ডিং সিস্টেম সম্পূর্ণ প্রস্তুত"
+                hasMic -> "ম্যানুয়াল রেকর্ডিং চালু; অটো কল রেকর্ডের জন্য Phone State পারমিশন দিন"
+                else -> "কল রেকর্ডিং করতে মাইক্রোফোন ও Phone পারমিশন দিন"
+            },
+            reasonEn = when {
+                hasMic && hasPhoneState -> "Call recording fully ready"
+                hasMic -> "Manual recording ready; grant Phone State for auto-recording"
+                else -> "Grant Microphone & Phone permissions to record calls"
+            }
+        )
+
+        val locationItem = FeatureHealthStatus(
+            key = "location",
+            ready = isLocReady,
+            code = when {
+                isLocReady -> "OK"
+                !hasLocPerm -> "PERMISSION_NEEDED"
+                !isSysGpsOn -> "GPS_SYSTEM_OFF"
+                else -> "SHARING_PAUSED"
+            },
+            titleBn = "লাইভ লোকেশন ও ম্যাপ",
+            titleEn = "Live GPS & Device Map",
+            reasonBn = when {
+                isLocReady -> "ডিভাইস GPS ও লাইভ ম্যাপ সক্রিয় আছে"
+                !hasLocPerm -> "মোবাইলে লোকেশন (GPS) পারমিশন দিন"
+                !isSysGpsOn -> "ফোনের Location / GPS সুইচটি বন্ধ আছে — অন করুন"
+                else -> "অ্যাপের ভিতরে লাইভ লোকেশন শেয়ারিং সুইচ অন করুন"
+            },
+            reasonEn = when {
+                isLocReady -> "Live GPS location active on map"
+                !hasLocPerm -> "Grant Location permission on mobile"
+                !isSysGpsOn -> "Phone system GPS / Location switch is OFF"
+                else -> "Turn ON live location sharing switch in app"
+            }
+        )
+
+        val cameraItem = FeatureHealthStatus(
+            key = "camera",
+            ready = hasCam,
+            code = if (hasCam) "OK" else "PERMISSION_NEEDED",
+            titleBn = "রিমোট লাইভ ক্যামেরা",
+            titleEn = "Remote Live Camera",
+            reasonBn = if (hasCam) {
+                "ক্যামেরা পারমিশন চালু — যেকোনো সময় ওয়েব থেকে লাইভ দেখতে পারবেন"
+            } else {
+                "মোবাইলে ক্যামেরা (CAMERA) পারমিশন দিন নাহলে ওয়েব থেকে ক্যামেরা চালু হবে না"
+            },
+            reasonEn = if (hasCam) {
+                "Camera permission granted & ready for remote view"
+            } else {
+                "Grant Camera permission on mobile to view live camera"
+            }
+        )
+
+        val micItem = FeatureHealthStatus(
+            key = "mic",
+            ready = hasMic,
+            code = if (hasMic) "OK" else "PERMISSION_NEEDED",
+            titleBn = "রিমোট লাইভ মাইক্রোফোন",
+            titleEn = "Remote Live Microphone",
+            reasonBn = if (hasMic) {
+                "মাইক্রোফোন পারমিশন চালু — ওয়েব থেকে লাইভ অডিও শুনতে পারবেন"
+            } else {
+                "মোবাইলে মাইক্রোফোন (RECORD_AUDIO) পারমিশন দিন"
+            },
+            reasonEn = if (hasMic) {
+                "Microphone permission granted & ready"
+            } else {
+                "Grant Microphone permission on mobile to listen live"
+            }
+        )
+
+        val fileItem = FeatureHealthStatus(
+            key = "fileManager",
+            ready = hasCustomFolder,
+            code = if (hasCustomFolder) "OK" else "FOLDER_NEEDED",
+            titleBn = "মোবাইল ফাইল ম্যানেজার",
+            titleEn = "Mobile File Manager",
+            reasonBn = if (hasCustomFolder) {
+                "শেয়ার করা ফোল্ডার ও অ্যাপ ফাইল ওয়েবসাইটে সম্পূর্ণ সচল"
+            } else {
+                "Downloads/Storage ফোল্ডার দেখতে মোবাইলে 'ফোল্ডার শেয়ার' দিন (অ্যাপ ফাইল সচল)"
+            },
+            reasonEn = if (hasCustomFolder) {
+                "Shared storage folders & files accessible from web"
+            } else {
+                "Share a folder in mobile File Manager to browse Downloads/Storage"
+            },
+            customFolderReady = hasCustomFolder
+        )
+
+        val appsItem = FeatureHealthStatus(
+            key = "apps",
+            ready = true,
+            code = "OK",
+            titleBn = "অ্যাপস ও রিমোট কন্ট্রোল",
+            titleEn = "Apps & Remote Control",
+            reasonBn = "ইনস্টল করা অ্যাপ তালিকা ও রিমোট কন্ট্রোল চালু আছে",
+            reasonEn = "Installed apps viewer & remote control ready"
+        )
+
+        val keepAliveItem = FeatureHealthStatus(
+            key = "keepAlive",
+            ready = isKeepAliveReady,
+            code = when {
+                isKeepAliveReady -> "OK"
+                !isKeepAliveActive -> "SERVICE_OFF"
+                else -> "BATTERY_OPTIMIZED"
+            },
+            titleBn = "২৪/৭ ব্যাকগ্রাউন্ড সংযোগ",
+            titleEn = "24/7 Background Bridge",
+            reasonBn = when {
+                isKeepAliveReady -> "ব্যাকগ্রাউন্ড সার্ভিস ও আনরেস্ট্রিক্টেড ব্যাটারি চালু — অ্যাপ বন্ধ থাকলেও কাজ করবে"
+                !isKeepAliveActive -> "'সবসময় সক্রিয় (24/7)' অন করুন নাহলে অ্যাপ কেটে দিলে সংযোগ থেমে যাবে"
+                else -> "অ্যান্ড্রয়েড যেন ব্যাকগ্রাউন্ড বন্ধ না করে তার জন্য 'Battery Unrestricted' দিন"
+            },
+            reasonEn = when {
+                isKeepAliveReady -> "24/7 Keep-Alive & Unrestricted battery active"
+                !isKeepAliveActive -> "Enable 24/7 Always-Active background service"
+                else -> "Allow Unrestricted Battery Usage so system keeps connection alive"
+            },
+            batteryUnrestricted = isBatteryOk
+        )
+
+        val items = listOf(
+            smsItem,
+            notifItem,
+            callLogsItem,
+            callRecorderItem,
+            locationItem,
+            cameraItem,
+            micItem,
+            fileItem,
+            appsItem,
+            keepAliveItem
+        )
+        return DeviceFeatureHealthSnapshot(
+            items = items,
+            readyCount = items.count { it.ready },
+            totalCount = items.size,
+            updatedAtMs = nowMs
+        )
+    }
+
+    suspend fun syncFeatureHealthToPairedSessions(
+        context: Context,
+        overrideSessionId: String? = null
+    ): DeviceFeatureHealthSnapshot = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext ?: context
+        val snapshot = inspectDeviceFeatureHealth(appContext)
+        val targets = getAllTargetSessionIds(appContext, overrideSessionId)
+        if (targets.isEmpty()) return@withContext snapshot
+
+        val dbId = resolveDatabaseId(appContext)
+        val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+        val deviceName = getDeviceDisplayName()
+        val fs = if (ensureFirebaseAvailable(appContext)) getNamedFirestore(appContext, dbId) else null
+
+        val healthMap = hashMapOf<String, Any>(
+            "deviceName" to deviceName,
+            "readyCount" to snapshot.readyCount,
+            "totalCount" to snapshot.totalCount,
+            "updatedAtMs" to snapshot.updatedAtMs
+        )
+        snapshot.items.forEach { item ->
+            healthMap[item.key] = hashMapOf<String, Any>(
+                "ready" to item.ready,
+                "code" to item.code,
+                "reasonBn" to item.reasonBn,
+                "reasonEn" to item.reasonEn,
+                "customFolderReady" to item.customFolderReady,
+                "batteryUnrestricted" to item.batteryUnrestricted,
+                "updatedAtMs" to snapshot.updatedAtMs
+            )
+        }
+        val callLogsReady = snapshot.find("callLogs")?.ready == true
+
+        for (targetSession in targets) {
+            var ok = false
+            if (fs != null) {
+                try {
+                    fs.collection("pairing_sessions")
+                        .document(targetSession)
+                        .set(
+                            hashMapOf(
+                                "sessionId" to targetSession,
+                                "status" to "CONNECTED",
+                                "deviceName" to deviceName,
+                                "callLogPermission" to if (callLogsReady) "GRANTED" else "NEEDED",
+                                "featureHealthUpdatedAtMs" to snapshot.updatedAtMs,
+                                "featureHealth" to healthMap
+                            ),
+                            SetOptions.merge()
+                        )
+                        .await()
+                    ok = true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Feature health Firestore write error ($targetSession): ${e.message}")
+                }
+            }
+            if (!ok) {
+                writeFeatureHealthViaRest(
+                    projectId = projectId,
+                    databaseId = dbId,
+                    sessionId = targetSession,
+                    deviceName = deviceName,
+                    callLogsReady = callLogsReady,
+                    snapshot = snapshot
+                )
+            }
+        }
+        snapshot
+    }
+
+    private fun writeFeatureHealthViaRest(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        deviceName: String,
+        callLogsReady: Boolean,
+        snapshot: DeviceFeatureHealthSnapshot
+    ): Boolean {
+        return try {
+            val healthFields = JSONObject().apply {
+                put("deviceName", JSONObject().put("stringValue", deviceName))
+                put("readyCount", JSONObject().put("integerValue", snapshot.readyCount.toString()))
+                put("totalCount", JSONObject().put("integerValue", snapshot.totalCount.toString()))
+                put("updatedAtMs", JSONObject().put("integerValue", snapshot.updatedAtMs.toString()))
+            }
+            snapshot.items.forEach { item ->
+                val itemFields = JSONObject().apply {
+                    put("ready", JSONObject().put("booleanValue", item.ready))
+                    put("code", JSONObject().put("stringValue", item.code))
+                    put("reasonBn", JSONObject().put("stringValue", item.reasonBn))
+                    put("reasonEn", JSONObject().put("stringValue", item.reasonEn))
+                    put("customFolderReady", JSONObject().put("booleanValue", item.customFolderReady))
+                    put("batteryUnrestricted", JSONObject().put("booleanValue", item.batteryUnrestricted))
+                    put("updatedAtMs", JSONObject().put("integerValue", snapshot.updatedAtMs.toString()))
+                }
+                healthFields.put(
+                    item.key,
+                    JSONObject().put("mapValue", JSONObject().put("fields", itemFields))
+                )
+            }
+            val topFields = JSONObject().apply {
+                put("sessionId", JSONObject().put("stringValue", sessionId))
+                put("status", JSONObject().put("stringValue", "CONNECTED"))
+                put("deviceName", JSONObject().put("stringValue", deviceName))
+                put("callLogPermission", JSONObject().put("stringValue", if (callLogsReady) "GRANTED" else "NEEDED"))
+                put("featureHealthUpdatedAtMs", JSONObject().put("integerValue", snapshot.updatedAtMs.toString()))
+                put("featureHealth", JSONObject().put("mapValue", JSONObject().put("fields", healthFields)))
+            }
+            val mask = listOf(
+                "sessionId", "status", "deviceName", "callLogPermission",
+                "featureHealthUpdatedAtMs", "featureHealth"
+            ).joinToString("&") { "updateMask.fieldPaths=$it" }
+            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId?$mask"
+            val req = Request.Builder()
+                .url(url)
+                .patch(JSONObject().put("fields", topFields).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (t: Throwable) {
+            Log.w(TAG, "REST feature health write failed: ${t.message}")
+            false
+        }
+    }
+
+    fun listenToFeatureHealthRefreshRequests(
+        context: Context,
+        sessionId: String,
+        onRequested: (Long) -> Unit
+    ): ListenerRegistration? {
+        val appContext = context.applicationContext ?: context
+        val dbId = resolveDatabaseId(appContext)
+        if (!ensureFirebaseAvailable(appContext)) return null
+        val fs = getNamedFirestore(appContext, dbId) ?: return null
+        return try {
+            fs.collection("pairing_sessions")
+                .document(sessionId)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                    val refreshSeq = snapshot.getLong("featureHealthRefreshSeq") ?: 0L
+                    if (refreshSeq > 0L) {
+                        onRequested(refreshSeq)
+                    }
+                }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Feature health refresh listener error: ${t.message}")
+            null
+        }
     }
 }

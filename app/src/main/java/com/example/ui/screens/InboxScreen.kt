@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.auth.EmailAccountSession
 import com.example.data.model.ConversationEntity
+import com.example.data.repository.DeviceFeatureHealthSnapshot
 import com.example.data.repository.ProfileAvatarSelection
 import com.example.ui.components.ConversationItem
 import com.example.ui.components.HomeSidebarDrawerSheet
@@ -111,7 +112,10 @@ fun InboxScreen(
     onRequestDefaultSms: () -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenRationale: () -> Unit = onRequestPermissions,
-    onSyncDeviceSms: () -> Unit = {}
+    onSyncDeviceSms: () -> Unit = {},
+    featureHealth: DeviceFeatureHealthSnapshot? = null,
+    onFixFeature: (String) -> Unit = {},
+    onResyncAllFeatures: () -> Unit = {}
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -159,7 +163,10 @@ fun InboxScreen(
                 onOpenDeviceApps = onOpenDeviceApps,
                 onOpenAdminPanel = onOpenAdminPanel,
                 onToggleLanguage = onToggleLanguage,
-                onOpenSettings = onOpenSettings
+                onOpenSettings = onOpenSettings,
+                featureHealth = featureHealth,
+                onFixFeature = onFixFeature,
+                onResyncAllFeatures = onResyncAllFeatures
             )
         }
     ) {
@@ -267,11 +274,20 @@ fun InboxScreen(
                     }
 
                     // Compact Sidebar Program Hint Pill
+                    val issueCount = featureHealth?.items?.count { !it.ready } ?: 0
                     Surface(
                         onClick = { drawerScope.launch { drawerState.open() } },
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        color = if (issueCount > 0) {
+                            Color(0xFFFEF3C7)
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (issueCount > 0) Color(0xFFF59E0B).copy(alpha = 0.7f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        ),
                         modifier = Modifier.testTag("sidebar_chip_button")
                     ) {
                         Row(
@@ -279,10 +295,14 @@ fun InboxScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (language == "BN") "সব প্রোগ্রাম ☰" else "Menu ☰",
+                                text = if (issueCount > 0) {
+                                    if (language == "BN") "⚠️ $issueCount টি বাকি ☰" else "⚠️ $issueCount Fix ☰"
+                                } else {
+                                    if (language == "BN") "সব প্রোগ্রাম ☰" else "Menu ☰"
+                                },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = if (issueCount > 0) Color(0xFF92400E) else MaterialTheme.colorScheme.primary
                             )
                         }
                     }

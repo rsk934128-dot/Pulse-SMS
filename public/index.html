@@ -2852,6 +2852,9 @@ git push origin main</pre>
     let currentCloudUser = null;
     let cloudMessagesUnsubscribe = null;
     let pairedMessagesUnsubscribe = null;
+    let pairedSessionHealthUnsubscribe = null;
+    let activeDeviceFeatureHealth = null;
+    let previousDeviceFeatureHealth = null;
     let hubDevicesUnsubscribe = null;
     let loadedCloudMessages = [];
     let pairedSessionMessages = [];
@@ -3497,6 +3500,8 @@ git push origin main</pre>
       selectedRecordingPhoneFilter = "ALL";
       selectedPinnedRecordingId = null;
       activeCallLogPermissionState = "UNKNOWN";
+      activeDeviceFeatureHealth = null;
+      previousDeviceFeatureHealth = null;
       resetRemoteFileManagerState();
       resetRemoteDeviceAppsState();
       hasInitializedMessages = true;
@@ -3518,6 +3523,7 @@ git push origin main</pre>
         });
         renderMultiDeviceSwitcherBar();
 
+        attachPairingSessionHealthListener(pairedSessionId);
         attachPairingSessionMessageListener(pairedSessionId);
         sessionAttachedModules.set("SMS_INBOX", pairedSessionId);
         if (typeof ensureWebProgramLoaded === "function" && activeWebProgram && activeWebProgram !== "SMS_INBOX") {
@@ -3527,6 +3533,12 @@ git push origin main</pre>
 
       if (typeof renderWebGlobalConnectionBanner === "function") {
         renderWebGlobalConnectionBanner();
+      }
+      if (typeof renderSidebarHealthIndicators === "function") {
+        renderSidebarHealthIndicators();
+      }
+      if (typeof renderAllFeatureDiagnostics === "function") {
+        renderAllFeatureDiagnostics();
       }
 
       // Only attach per-user Firestore listener if browser Auth matches the phone's Firebase Auth UID
@@ -3539,13 +3551,128 @@ git push origin main</pre>
     // ==========================================
     // 📱 MULTI-DEVICE HUB & SWITCHER ENGINE
     // ==========================================
+    function isGenericDevicePlaceholder(name) {
+      const n = String(name || "").trim().toLowerCase();
+      return !n || n === "android phone" || n === "android device" || n === "android";
+    }
+
+    function isSamePhysicalDevice(a, b) {
+      if (!a || !b) return false;
+      const sidA = String(a.sessionId || "").trim();
+      const sidB = String(b.sessionId || "").trim();
+      if (sidA && sidB && sidA === sidB) return true;
+
+      const didA = String(a.deviceId || "").trim().toLowerCase();
+      const didB = String(b.deviceId || "").trim().toLowerCase();
+      if (didA && didB && didA === didB) return true;
+
+      const nameA = String(a.deviceName || "").trim().toLowerCase();
+      const nameB = String(b.deviceName || "").trim().toLowerCase();
+      if (!nameA || !nameB || isGenericDevicePlaceholder(nameA) || isGenericDevicePlaceholder(nameB)) {
+        return false;
+      }
+
+      if (nameA === nameB && (!didA || !didB)) {
+        return true;
+      }
+
+      const osA = String(a.osVersion || "").trim().toLowerCase();
+      const osB = String(b.osVersion || "").trim().toLowerCase();
+      if (nameA === nameB && osA === osB) {
+        const instA = Number(a.firstInstalledAtMs) || 0;
+        const instB = Number(b.firstInstalledAtMs) || 0;
+        if (instA > 0 && instB > 0 && instA === instB) return true;
+        if (!a.isOnline || !b.isOnline) return true;
+      }
+      return false;
+    }
+
+    function mergeDeviceRecords(prev, incoming) {
+      if (!prev) return incoming;
+      if (!incoming) return prev;
+
+      const scoreRecord = (r) => {
+        let s = 0;
+        if (r.sessionId && r.sessionId === activePairedSessionId) s += 10000;
+        if (r.isOnline) s += 1000;
+        if (r.isHubLive) s += 100;
+        if (r.deviceId && String(r.deviceId).trim()) s += 10;
+        if (r.isPaired) s += 5;
+        return s;
+      };
+
+      const prevScore = scoreRecord(prev);
+      const incScore = scoreRecord(incoming);
+      const prevTime = Number(prev.lastSeenMs) || Number(prev.pairedAtMs) || 0;
+      const incTime = Number(incoming.lastSeenMs) || Number(incoming.pairedAtMs) || 0;
+      const incWins = incScore > prevScore || (incScore === prevScore && incTime >= prevTime);
+
+      const primary = incWins ? incoming : prev;
+      const secondary = incWins ? prev : incoming;
+
+      const resolvedName = !isGenericDevicePlaceholder(primary.deviceName)
+        ? primary.deviceName
+        : (!isGenericDevicePlaceholder(secondary.deviceName) ? secondary.deviceName : (primary.deviceName || secondary.deviceName || "Android Phone"));
+
+      const hasPrimaryBat = typeof primary.batteryLevel === "number" && primary.batteryLevel >= 0;
+      const hasSecondaryBat = typeof secondary.batteryLevel === "number" && secondary.batteryLevel >= 0;
+
+      const liveHubSource = primary.isHubLive ? primary : (secondary.isHubLive ? secondary : null);
+      const resolvedOnline = liveHubSource
+        ? Boolean(liveHubSource.isOnline)
+        : Boolean(primary.isOnline || secondary.isOnline);
+
+      const primaryHasLoc = typeof primary.latitude === "number" && typeof primary.longitude === "number";
+      const secHasLoc = typeof secondary.latitude === "number" && typeof secondary.longitude === "number";
+
+      return {
+        ...secondary,
+        ...primary,
+        sessionId: String(primary.sessionId || secondary.sessionId || "").trim(),
+        deviceId: String((primary.deviceId && primary.deviceId.trim()) || (secondary.deviceId && secondary.deviceId.trim()) || ""),
+        deviceName: resolvedName,
+        appVersion: primary.appVersion || secondary.appVersion || "",
+        osVersion: primary.osVersion || secondary.osVersion || "",
+        firstInstalledAtMs: Math.max(Number(prev.firstInstalledAtMs) || 0, Number(incoming.firstInstalledAtMs) || 0),
+        isPaired: Boolean(prev.isPaired || incoming.isPaired),
+        isPinnedPaired: Boolean(prev.isPinnedPaired || incoming.isPinnedPaired),
+        isHubLive: Boolean(prev.isHubLive || incoming.isHubLive),
+        batteryLevel: hasPrimaryBat ? primary.batteryLevel : (hasSecondaryBat ? secondary.batteryLevel : -1),
+        isCharging: hasPrimaryBat ? Boolean(primary.isCharging) : Boolean(secondary.isCharging),
+        isOnline: resolvedOnline,
+        latitude: primaryHasLoc ? primary.latitude : (secHasLoc ? secondary.latitude : null),
+        longitude: primaryHasLoc ? primary.longitude : (secHasLoc ? secondary.longitude : null),
+        locationLabel: primary.locationLabel || secondary.locationLabel || "",
+        locationEnabled: Boolean(prev.locationEnabled || incoming.locationEnabled),
+        locationAccuracyM: primaryHasLoc
+          ? (typeof primary.locationAccuracyM === "number" ? primary.locationAccuracyM : null)
+          : (typeof secondary.locationAccuracyM === "number" ? secondary.locationAccuracyM : null),
+        lastSeenMs: Math.max(Number(prev.lastSeenMs) || 0, Number(incoming.lastSeenMs) || 0),
+        pairedAtMs: prev.pairedAtMs || incoming.pairedAtMs || Date.now()
+      };
+    }
+
+    function deduplicateDeviceList(rawList) {
+      const out = [];
+      (Array.isArray(rawList) ? rawList : []).forEach((item) => {
+        if (!item || !item.sessionId) return;
+        const matchIdx = out.findIndex((existing) => isSamePhysicalDevice(existing, item));
+        if (matchIdx >= 0) {
+          out[matchIdx] = mergeDeviceRecords(out[matchIdx], item);
+        } else {
+          out.push({ ...item });
+        }
+      });
+      return out;
+    }
+
     function loadSavedPairedDevices() {
       try {
         const raw = localStorage.getItem(PAIRED_DEVICES_LIST_KEY);
         if (raw) {
           const arr = JSON.parse(raw);
           if (Array.isArray(arr)) {
-            pairedDevicesList = arr.filter(d => d && d.sessionId);
+            pairedDevicesList = deduplicateDeviceList(arr.filter(d => d && d.sessionId));
           }
         }
       } catch (_) {}
@@ -3560,6 +3687,8 @@ git push origin main</pre>
           lastSeenMs: Date.now(),
           pairedAtMs: Date.now()
         });
+      } else {
+        savePairedDevicesList();
       }
     }
 
@@ -3571,25 +3700,9 @@ git push origin main</pre>
 
     function upsertPairedDeviceEntry(entry) {
       if (!entry || !entry.sessionId) return;
-      const idx = pairedDevicesList.findIndex(d => d.sessionId === entry.sessionId);
+      const idx = pairedDevicesList.findIndex(d => isSamePhysicalDevice(d, entry));
       if (idx >= 0) {
-        const prev = pairedDevicesList[idx];
-        pairedDevicesList[idx] = {
-          ...prev,
-          ...entry,
-          deviceName: entry.deviceName || prev.deviceName || "Android Phone",
-          appVersion: entry.appVersion || prev.appVersion || "",
-          osVersion: entry.osVersion || prev.osVersion || "",
-          firstInstalledAtMs: Number(entry.firstInstalledAtMs) || Number(prev.firstInstalledAtMs) || 0,
-          isPaired: typeof entry.isPaired === "boolean" ? entry.isPaired : (typeof prev.isPaired === "boolean" ? prev.isPaired : true),
-          batteryLevel: typeof entry.batteryLevel === "number" && entry.batteryLevel >= 0 ? entry.batteryLevel : (prev.batteryLevel ?? -1),
-          latitude: typeof entry.latitude === "number" ? entry.latitude : (prev.latitude ?? null),
-          longitude: typeof entry.longitude === "number" ? entry.longitude : (prev.longitude ?? null),
-          locationLabel: entry.locationLabel || prev.locationLabel || "",
-          locationEnabled: typeof entry.locationEnabled === "boolean" ? entry.locationEnabled : Boolean(prev.locationEnabled),
-          locationAccuracyM: typeof entry.locationAccuracyM === "number" ? entry.locationAccuracyM : (prev.locationAccuracyM ?? null),
-          pairedAtMs: prev.pairedAtMs || entry.pairedAtMs || Date.now()
-        };
+        pairedDevicesList[idx] = mergeDeviceRecords(pairedDevicesList[idx], entry);
       } else {
         pairedDevicesList.unshift({
           sessionId: entry.sessionId,
@@ -3611,47 +3724,14 @@ git push origin main</pre>
           pairedAtMs: entry.pairedAtMs || Date.now()
         });
       }
+      pairedDevicesList = deduplicateDeviceList(pairedDevicesList);
       savePairedDevicesList();
     }
 
     function getMergedMultiDevices() {
-      const map = new Map();
-      pairedDevicesList.forEach((d) => {
-        map.set(d.sessionId, { ...d, isPinnedPaired: true, isPaired: true });
-      });
-      hubDiscoveredDevices.forEach((hd) => {
-        if (!hd || !hd.sessionId) return;
-        const existing = map.get(hd.sessionId);
-        if (existing) {
-          map.set(hd.sessionId, {
-            ...existing,
-            deviceId: hd.deviceId || existing.deviceId,
-            deviceName: hd.deviceName || existing.deviceName,
-            appVersion: hd.appVersion || existing.appVersion || "",
-            osVersion: hd.osVersion || existing.osVersion || "",
-            firstInstalledAtMs: Math.max(Number(existing.firstInstalledAtMs) || 0, Number(hd.firstInstalledAtMs) || 0),
-            isPaired: typeof hd.isPaired === "boolean" ? hd.isPaired : Boolean(existing.isPaired),
-            batteryLevel: typeof hd.batteryLevel === "number" && hd.batteryLevel >= 0 ? hd.batteryLevel : existing.batteryLevel,
-            isCharging: Boolean(hd.isCharging),
-            isOnline: Boolean(hd.isOnline),
-            latitude: typeof hd.latitude === "number" ? hd.latitude : (existing.latitude ?? null),
-            longitude: typeof hd.longitude === "number" ? hd.longitude : (existing.longitude ?? null),
-            locationLabel: hd.locationLabel || existing.locationLabel || "",
-            locationEnabled: typeof hd.locationEnabled === "boolean" ? hd.locationEnabled : Boolean(existing.locationEnabled),
-            locationAccuracyM: typeof hd.locationAccuracyM === "number" ? hd.locationAccuracyM : (existing.locationAccuracyM ?? null),
-            lastSeenMs: Math.max(existing.lastSeenMs || 0, hd.lastSeenMs || 0),
-            isPinnedPaired: true,
-            isHubLive: true
-          });
-        } else {
-          map.set(hd.sessionId, {
-            ...hd,
-            isPinnedPaired: false,
-            isHubLive: true
-          });
-        }
-      });
-      const list = Array.from(map.values());
+      const pinned = pairedDevicesList.map((d) => ({ ...d, isPinnedPaired: true, isPaired: true }));
+      const liveHub = hubDiscoveredDevices.map((hd) => ({ ...hd, isPinnedPaired: false, isHubLive: true }));
+      const list = deduplicateDeviceList([...pinned, ...liveHub]);
       list.sort((a, b) => {
         if (a.sessionId === activePairedSessionId) return -1;
         if (b.sessionId === activePairedSessionId) return 1;
@@ -3672,7 +3752,7 @@ git push origin main</pre>
           hubDevicesUnsubscribe = onSnapshot(
             collection(db, "pairing_sessions", "pulse_pair_instant_one_shot", "devices"),
             (snapshot) => {
-              const found = [];
+              const foundRaw = [];
               const now = Date.now();
               snapshot.forEach((docSnap) => {
                 const d = docSnap.data() || {};
@@ -3688,7 +3768,7 @@ git push origin main</pre>
                 const lngNum = typeof d.longitude === "number" && Number.isFinite(d.longitude) ? d.longitude : null;
                 const firstInstallMs = Number(d.firstInstalledAtMs) || getFirestoreTimeMillis(d.createdAt) || 0;
                 const pairedFlag = typeof d.isPaired === "boolean" ? d.isPaired : !sid.startsWith("pulse_pair_dev_");
-                found.push({
+                foundRaw.push({
                   deviceId: d.deviceId || docSnap.id,
                   sessionId: sid,
                   deviceName: d.deviceName || "Android Phone",
@@ -3704,12 +3784,14 @@ git push origin main</pre>
                   locationLabel: typeof d.locationLabel === "string" ? d.locationLabel : "",
                   locationEnabled: Boolean(d.locationEnabled) || (latNum !== null && lngNum !== null),
                   locationAccuracyM: typeof d.locationAccuracyM === "number" && Number.isFinite(d.locationAccuracyM) ? d.locationAccuracyM : null,
-                  lastSeenMs: seenMs
+                  lastSeenMs: seenMs,
+                  isHubLive: true
                 });
               });
+              const found = deduplicateDeviceList(foundRaw);
               hubDiscoveredDevices = found;
               found.forEach((hd) => {
-                if (pairedDevicesList.some(p => p.sessionId === hd.sessionId)) {
+                if (pairedDevicesList.some(p => isSamePhysicalDevice(p, hd))) {
                   upsertPairedDeviceEntry(hd);
                 }
               });
@@ -3743,9 +3825,318 @@ git push origin main</pre>
       });
     }
 
+    const PROGRAM_TO_HEALTH_MAP = {
+      SMS_INBOX: { key: "sms", title: "এসএমএস ইনবক্স", mobileHint: "ফোনে Pulse SMS অ্যাপ থেকে READ_SMS / SEND_SMS পারমিশন Allow করুন।" },
+      SOCIAL_CHAT: { key: "notifications", title: "WhatsApp / TG / IMO", mobileHint: "ফোনের Settings → Notification Access থেকে Pulse SMS অন করুন।" },
+      NOTIFICATIONS: { key: "notifications", title: "নোটিফিকেশন সিঙ্ক", mobileHint: "ফোনের Settings → Notification Access থেকে Pulse SMS অন করুন।" },
+      CALL_HISTORY: { key: "callLogs", title: "কল হিস্টরি ও ডায়ালার", mobileHint: "ফোনে Pulse SMS অ্যাপের 'কল লগ' (READ_CALL_LOG) পারমিশন Allow করুন।" },
+      CALL_RECORDINGS: { key: "callRecorder", title: "কল রেকর্ডিং ও ম্যাপ", mobileHint: "ফোনে মাইক্রোফোন, ফোন স্টেট ও লোকেশন পারমিশন দিন।" },
+      DEVICE_MAP: { key: "location", title: "ডিভাইস লোকেশন ম্যাপ", mobileHint: "ফোনের Location/GPS সুইচ এবং অ্যাপে লাইভ লোকেশন শেয়ারিং চালু করুন।" },
+      REMOTE_CAMERA: { key: "camera", title: "লাইভ ক্যামেরা", mobileHint: "ফোনে Pulse SMS অ্যাপের ক্যামেরা (CAMERA) পারমিশন Allow করুন।" },
+      REMOTE_MIC: { key: "mic", title: "লাইভ মাইক্রোফোন", mobileHint: "ফোনে Pulse SMS অ্যাপের মাইক্রোফোন (RECORD_AUDIO) পারমিশন Allow করুন।" },
+      FILE_MANAGER: { key: "fileManager", title: "ফাইল ম্যানেজার", mobileHint: "মোবাইলের ফাইল ম্যানেজারে 'ফোল্ডার শেয়ার' (Downloads/Storage) অনুমোদন করুন।" },
+      DEVICE_APPS: { key: "apps", title: "অ্যাপস কন্ট্রোল", mobileHint: "অ্যাপটি ফোনে সক্রিয় থাকলে অ্যাপ তালিকা ও রিমোট কন্ট্রোল অটো লোড হবে।" }
+    };
+
+    const HEALTH_KEY_TO_PROGRAM = {
+      sms: "SMS_INBOX",
+      notifications: "NOTIFICATIONS",
+      callLogs: "CALL_HISTORY",
+      callRecorder: "CALL_RECORDINGS",
+      location: "DEVICE_MAP",
+      camera: "REMOTE_CAMERA",
+      mic: "REMOTE_MIC",
+      fileManager: "FILE_MANAGER",
+      apps: "DEVICE_APPS",
+      keepAlive: "QR_CONNECT"
+    };
+
+    const HEALTH_KEY_LABELS_BN = {
+      sms: "এসএমএস",
+      notifications: "নোটিফিকেশন ও চ্যাট",
+      callLogs: "কল হিস্টরি",
+      callRecorder: "কল রেকর্ডিং",
+      location: "লোকেশন ম্যাপ",
+      camera: "লাইভ ক্যামেরা",
+      mic: "লাইভ মাইক্রোফোন",
+      fileManager: "ফাইল ম্যানেজার",
+      apps: "অ্যাপস কন্ট্রোল",
+      keepAlive: "২৪/৭ ব্যাকগ্রাউন্ড"
+    };
+
+    function cloneHealthSnapshot(h) {
+      if (!h || typeof h !== "object") return null;
+      try {
+        return JSON.parse(JSON.stringify(h));
+      } catch (_) {
+        return Object.assign({}, h);
+      }
+    }
+
+    function applyIncomingDeviceFeatureHealth(nextHealth, sessionId) {
+      if (!nextHealth || typeof nextHealth !== "object") return;
+      if (sessionId && activePairedSessionId && sessionId !== activePairedSessionId) return;
+
+      const prev = previousDeviceFeatureHealth;
+      activeDeviceFeatureHealth = nextHealth;
+      previousDeviceFeatureHealth = cloneHealthSnapshot(nextHealth);
+
+      if (nextHealth.callLogs && typeof nextHealth.callLogs.ready === "boolean") {
+        activeCallLogPermissionState = nextHealth.callLogs.ready ? "GRANTED" : "NEEDED";
+      }
+
+      const recoveredKeys = [];
+      if (prev && typeof prev === "object") {
+        Object.keys(HEALTH_KEY_LABELS_BN).forEach((k) => {
+          const prevReady = Boolean(prev[k] && prev[k].ready);
+          const nextReady = Boolean(nextHealth[k] && nextHealth[k].ready);
+          if (!prevReady && nextReady) {
+            recoveredKeys.push(k);
+          } else if (k === "fileManager" && prev[k] && nextHealth[k] && !prev[k].customFolderReady && nextHealth[k].customFolderReady) {
+            recoveredKeys.push(k);
+          }
+        });
+      }
+
+      if (recoveredKeys.length > 0) {
+        const labels = recoveredKeys.map((k) => HEALTH_KEY_LABELS_BN[k] || k).join(", ");
+        if (typeof showGlobalNotifToast === "function") {
+          showGlobalNotifToast(
+            "✅ মোবাইলে ঠিক হয়ে ওয়েবে কানেক্টেড!",
+            `${labels} এখন আনলিমিটেড লাইভ কাজ করছে।`,
+            "🟢 অটো-রিকভারি"
+          );
+        }
+        recoveredKeys.forEach((k) => {
+          if (k === "callLogs" && typeof requestCallLogsSyncFromWeb === "function") {
+            requestCallLogsSyncFromWeb({ silent: true });
+          } else if (k === "fileManager" && typeof sendFileManagerCommand === "function") {
+            sendFileManagerCommand("REFRESH");
+          } else if (k === "apps" && typeof sendDeviceAppsCommand === "function") {
+            sendDeviceAppsCommand("REFRESH_APPS");
+          } else if (k === "camera") {
+            const st = document.getElementById("remoteCameraStatusText")?.innerText || "";
+            if (st.includes("পারমিশন") || st.includes("Allow") || st.includes("চালু করা যায়নি")) {
+              resetRemoteCameraUi("ক্যামেরা পারমিশন চালু হয়েছে — নিচের বাটনে চাপলেই লাইভ চালু হবে।");
+            }
+          } else if (k === "mic") {
+            const st = document.getElementById("remoteMicStatusText")?.innerText || "";
+            if (st.includes("পারমিশন") || st.includes("Allow") || st.includes("চালু করা যায়নি")) {
+              resetRemoteMicUi("মাইক্রোফোন পারমিশন চালু হয়েছে — শুনতে '🎙️ মাইক্রোফোন শুনুন' চাপুন।");
+            }
+          } else if (k === "location" && typeof renderDeviceLocationMapSection === "function") {
+            renderDeviceLocationMapSection();
+          } else if (k === "sms" && typeof renderLiveMessenger === "function") {
+            renderLiveMessenger();
+          } else if (k === "notifications") {
+            if (typeof renderSocialChatHub === "function") renderSocialChatHub();
+            if (typeof renderLiveNotificationFeed === "function") renderLiveNotificationFeed();
+          }
+        });
+      }
+
+      if (typeof renderWebGlobalConnectionBanner === "function") renderWebGlobalConnectionBanner();
+      if (typeof renderSidebarHealthIndicators === "function") renderSidebarHealthIndicators();
+      if (typeof renderAllFeatureDiagnostics === "function") renderAllFeatureDiagnostics();
+    }
+
+    function attachPairingSessionHealthListener(sessionId) {
+      if (!sessionId) return;
+      if (pairedSessionHealthUnsubscribe) {
+        try { pairedSessionHealthUnsubscribe(); } catch (_) {}
+        pairedSessionHealthUnsubscribe = null;
+      }
+      withPulseFirebase((fb) => {
+        try {
+          const { db, doc, onSnapshot } = fb;
+          pairedSessionHealthUnsubscribe = onSnapshot(
+            doc(db, "pairing_sessions", sessionId),
+            (snap) => {
+              if (!snap.exists()) return;
+              const d = snap.data() || {};
+              if (d.callLogPermission) {
+                activeCallLogPermissionState = d.callLogPermission;
+              }
+              if (d.featureHealth && typeof d.featureHealth === "object") {
+                applyIncomingDeviceFeatureHealth(d.featureHealth, sessionId);
+              }
+            },
+            (err) => {
+              console.warn("Session health listener error:", err);
+            }
+          );
+        } catch (err) {
+          console.warn("Failed attaching session health listener:", err);
+        }
+      });
+    }
+
+    async function requestFeatureHealthRecheckFromWeb(featureKey) {
+      if (!activePairedSessionId) {
+        showGlobalNotifToast(
+          "পেয়ারিং প্রয়োজন!",
+          "প্রথমে মোবাইল ফোনে Pulse SMS থেকে ১-ক্লিক কানেক্ট বা QR স্ক্যান করুন।",
+          "⚠️ অফলাইন"
+        );
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
+        return;
+      }
+      const fb = await waitForPulseFirebase(2500);
+      if (!fb || !fb.db) {
+        showGlobalNotifToast("ক্লাউড সংযোগ ত্রুটি", "Firebase সংযোগ প্রস্তুত হচ্ছে — একটু পর আবার চাপুন।", "⚠️ ত্রুটি");
+        return;
+      }
+      try {
+        const now = Date.now();
+        const payload = {
+          sessionId: activePairedSessionId,
+          status: "CONNECTED",
+          featureHealthRefreshSeq: now
+        };
+        if (featureKey === "callLogs" || featureKey === "ALL") {
+          payload.callLogSyncSeq = now;
+        }
+        await fb.setDoc(fb.doc(fb.db, "pairing_sessions", activePairedSessionId), payload, { merge: true });
+
+        if ((featureKey === "fileManager" || featureKey === "ALL") && typeof sendFileManagerCommand === "function") {
+          sendFileManagerCommand("REFRESH");
+        }
+        if ((featureKey === "apps" || featureKey === "ALL") && typeof sendDeviceAppsCommand === "function") {
+          sendDeviceAppsCommand("REFRESH_APPS");
+        }
+        showGlobalNotifToast(
+          "🔄 মোবাইল থেকে রি-চেক ও সিঙ্ক চলছে",
+          "মোবাইলে প্রোগ্রাম ঠিক করা থাকলে স্বয়ংক্রিয়ভাবে কানেক্টেড হয়ে যাবে (আনলিমিটেড)।",
+          "🟢 লাইভ চেক"
+        );
+      } catch (err) {
+        console.error("Failed requesting feature health recheck:", err);
+        showGlobalNotifToast("রি-চেক ব্যর্থ", err.message || "ইন্টারনেট সংযোগ পরীক্ষা করুন।", "⚠️ ত্রুটি");
+      }
+    }
+
+    function renderSidebarHealthIndicators() {
+      const h = activeDeviceFeatureHealth;
+      document.querySelectorAll("[data-sidebar-program]").forEach((btn) => {
+        const progKey = btn.getAttribute("data-sidebar-program");
+        const meta = PROGRAM_TO_HEALTH_MAP[progKey];
+        const existingDot = btn.querySelector("[data-sidebar-health-dot]");
+        if (!meta || !activePairedSessionId || !h || !h[meta.key]) {
+          if (existingDot) existingDot.remove();
+          return;
+        }
+        const st = h[meta.key];
+        const isReady = Boolean(st.ready);
+        const dotEl = existingDot || document.createElement("span");
+        dotEl.setAttribute("data-sidebar-health-dot", "1");
+        dotEl.className = isReady
+          ? "w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+          : "w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0";
+        dotEl.title = st.reasonBn || (isReady ? "কানেক্টেড" : "মোবাইলে সেটআপ বাকি");
+        if (!existingDot) {
+          const row = btn.querySelector("span.flex");
+          if (row) row.appendChild(dotEl);
+        }
+      });
+    }
+
+    function renderFeatureDiagnosticBanner(panelKey) {
+      const meta = PROGRAM_TO_HEALTH_MAP[panelKey];
+      const panel = document.querySelector('[data-program-panel="' + panelKey + '"]');
+      if (!meta || !panel) return;
+
+      let slot = panel.querySelector('[data-feature-diag-slot="' + panelKey + '"]');
+      if (!slot) {
+        slot = document.createElement("div");
+        slot.setAttribute("data-feature-diag-slot", panelKey);
+        slot.className = "max-w-6xl mx-auto px-3 sm:px-6 pt-2 pb-2";
+        panel.insertBefore(slot, panel.firstChild);
+      }
+
+      const devices = typeof getMergedMultiDevices === "function" ? getMergedMultiDevices() : [];
+      const activeDev = devices.find(d => d.sessionId === activePairedSessionId);
+
+      if (!activePairedSessionId) {
+        slot.innerHTML = `
+          <div class="rounded-2xl bg-amber-950/35 border border-amber-500/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-sm">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <i class="ph ph-plugs text-amber-400 text-lg shrink-0 mt-0.5"></i>
+              <div class="min-w-0">
+                <div class="font-bold text-amber-200">⚠️ ${escapeHtmlText(meta.title)} এখন ওয়েবসাইটের সাথে কানেক্টেড নয় (মোবাইল যুক্ত নেই)</div>
+                <div class="text-[11px] text-amber-100/80 mt-0.5">ফোনের Pulse SMS অ্যাপ থেকে ১-ক্লিক কানেক্ট বা QR স্ক্যান করলেই সব প্রোগ্রাম আনলিমিটেড ফ্রি চলবে।</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${devices.length > 0 ? `<button type="button" onclick="connectFirstDiscoveredDevice()" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition-all">⚡ ১-ক্লিকে কানেক্ট করুন</button>` : ""}
+              <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 font-bold text-[11px] transition-all">QR ও কানেক্ট খুলুন</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const item = activeDeviceFeatureHealth && activeDeviceFeatureHealth[meta.key];
+      if (item && item.ready === false) {
+        const safeTitle = escapeHtmlText(meta.title);
+        const safeReason = escapeHtmlText(item.reasonBn || meta.mobileHint);
+        const safeCode = escapeHtmlText(item.code || "SETUP_NEEDED");
+        slot.innerHTML = `
+          <div class="rounded-2xl bg-gradient-to-r from-amber-950/60 via-rose-950/35 to-slate-900 border border-amber-500/45 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-lg">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/35 flex items-center justify-center shrink-0 mt-0.5">
+                <i class="ph ph-warning-circle text-amber-400 text-lg"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-extrabold text-amber-200">⚠️ মোবাইলে ${safeTitle} কানেক্ট হতে পারছে না</span>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">${safeCode}</span>
+                </div>
+                <p class="text-[11.5px] text-amber-100 mt-1 font-medium">${safeReason}</p>
+                <p class="text-[10.5px] text-slate-300 mt-0.5">📱 সমাধান: মোবাইলে <strong>Pulse SMS → সাইডবার (☰) → "ঠিক করুন"</strong> চাপুন। ঠিক করার সাথে সাথেই ওয়েবসাইটে একুরেট ও আনলিমিটেড ফ্রি কানেক্ট হয়ে যাবে।</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="requestFeatureHealthRecheckFromWeb('${meta.key}')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] flex items-center gap-1.5 shadow-md active:scale-95 transition-all">
+                <i class="ph ph-arrows-clockwise text-sm"></i>
+                <span>ফোনে ঠিক করেছি — রি-চেক</span>
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (activeDev && activeDev.isOnline === false) {
+        const keepAliveReady = activeDeviceFeatureHealth?.keepAlive?.ready !== false;
+        const devLabel = escapeHtmlText(activeDev.deviceName || "মোবাইল");
+        slot.innerHTML = `
+          <div class="rounded-2xl bg-slate-900/90 border border-amber-500/35 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <i class="ph ph-wifi-slash text-amber-400 text-lg shrink-0 mt-0.5"></i>
+              <div class="min-w-0">
+                <div class="font-bold text-amber-200">⏸️ ${devLabel} এখন অফলাইন বা ব্যাকগ্রাউন্ড স্লিপে আছে</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">${keepAliveReady ? "ফোনের ইন্টারনেট সচল থাকলে কয়েক সেকেন্ডের মধ্যে অটো রিকানেক্ট হবে।" : "মোবাইলে '২৪/৭ ব্যাকগ্রাউন্ড (Always Active)' ও 'Battery Unrestricted' অন করলে সবসময় লাইভ থাকবে।"}</div>
+              </div>
+            </div>
+            <button type="button" onclick="requestFeatureHealthRecheckFromWeb('${meta.key}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/35 font-bold text-[11px] shrink-0 transition-all">🔄 কানেকশন চেক করুন</button>
+          </div>
+        `;
+        return;
+      }
+
+      slot.innerHTML = "";
+    }
+
+    function renderAllFeatureDiagnostics() {
+      Object.keys(PROGRAM_TO_HEALTH_MAP).forEach((panelKey) => {
+        renderFeatureDiagnosticBanner(panelKey);
+      });
+    }
+
     function cleanupActiveSessionFeatureListeners() {
       [
         pairedMessagesUnsubscribe,
+        pairedSessionHealthUnsubscribe,
         pairedNotificationsUnsubscribe,
         pairedCameraUnsubscribe,
         pairedMicUnsubscribe,
@@ -3760,6 +4151,7 @@ git push origin main</pre>
         try { if (typeof fn === "function") fn(); } catch (_) {}
       });
       pairedMessagesUnsubscribe = null;
+      pairedSessionHealthUnsubscribe = null;
       pairedNotificationsUnsubscribe = null;
       pairedCameraUnsubscribe = null;
       pairedMicUnsubscribe = null;
@@ -3786,18 +4178,59 @@ git push origin main</pre>
         const batHtml = (activeDev && typeof activeDev.batteryLevel === "number" && activeDev.batteryLevel >= 0)
           ? `<span class="text-[11px] text-emerald-200/90 font-mono">${activeDev.isCharging ? "⚡" : "🔋"}${activeDev.batteryLevel}%</span>`
           : "";
+
+        let healthStripHtml = "";
+        if (activeDeviceFeatureHealth && typeof activeDeviceFeatureHealth === "object") {
+          const allKeys = Object.keys(HEALTH_KEY_LABELS_BN);
+          const blockedKeys = allKeys.filter((k) => activeDeviceFeatureHealth[k] && activeDeviceFeatureHealth[k].ready === false);
+          if (blockedKeys.length === 0) {
+            const readyCount = Number(activeDeviceFeatureHealth.readyCount) || allKeys.length;
+            const totalCount = Number(activeDeviceFeatureHealth.totalCount) || allKeys.length;
+            healthStripHtml = `
+              <div class="mt-2 pt-2 border-t border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span class="text-emerald-300 font-semibold">🟢 ${readyCount}/${totalCount} প্রোগ্রাম সম্পূর্ণ সচল ও আনলিমিটেড লাইভ</span>
+                <button type="button" onclick="requestFeatureHealthRecheckFromWeb('ALL')" class="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/30 font-semibold transition-all">🔄 সব রি-সিঙ্ক</button>
+              </div>
+            `;
+          } else {
+            const issuePills = blockedKeys.map((k) => {
+              const targetProg = HEALTH_KEY_TO_PROGRAM[k] || "QR_CONNECT";
+              const label = escapeHtmlText(HEALTH_KEY_LABELS_BN[k] || k);
+              const reason = escapeHtmlText(activeDeviceFeatureHealth[k]?.reasonBn || "মোবাইলে সেটআপ বাকি");
+              return `<button type="button" onclick="openWebProgram('${targetProg}')" title="${reason}" class="px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 text-[10.5px] font-bold transition-all">⚠️ ${label}</button>`;
+            }).join("");
+            healthStripHtml = `
+              <div class="mt-2 pt-2 border-t border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span class="text-amber-300 font-bold shrink-0">⚠️ ${blockedKeys.length}টি প্রোগ্রামে মোবাইলে সেটআপ বাকি:</span>
+                  ${issuePills}
+                </div>
+                <button type="button" onclick="requestFeatureHealthRecheckFromWeb('ALL')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[10.5px] shrink-0 transition-all">🔄 সব রি-চেক</button>
+              </div>
+            `;
+          }
+        }
+
+        const hasBlocked = activeDeviceFeatureHealth && Object.keys(HEALTH_KEY_LABELS_BN).some((k) => activeDeviceFeatureHealth[k] && activeDeviceFeatureHealth[k].ready === false);
+        const boxClass = hasBlocked
+          ? "rounded-2xl bg-amber-950/30 border border-amber-500/35 px-3.5 py-2.5 text-xs"
+          : "rounded-2xl bg-emerald-950/35 border border-emerald-500/30 px-3.5 py-2 text-xs";
+
         bannerEl.innerHTML = `
-          <div class="rounded-2xl bg-emerald-950/35 border border-emerald-500/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-              <span class="font-bold text-emerald-200 truncate">📱 ${safeName} কানেক্টেড (লাইভ সিঙ্ক চালু)</span>
-              ${batHtml}
-              ${devices.length > 1 ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${devices.length}টি ডিভাইস</span>` : ""}
+          <div class="${boxClass}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                <span class="font-bold text-emerald-200 truncate">📱 ${safeName} কানেক্টেড (লাইভ সিঙ্ক চালু)</span>
+                ${batHtml}
+                ${devices.length > 1 ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${devices.length}টি ডিভাইস</span>` : ""}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${!signedInEmail ? `<button type="button" onclick="openWebAccountModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold">অ্যাকাউন্ট লগইন</button>` : ""}
+                <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">ডিভাইস / QR</button>
+              </div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              ${!signedInEmail ? `<button type="button" onclick="openWebAccountModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold">অ্যাকাউন্ট লগইন</button>` : ""}
-              <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">ডিভাইস / QR</button>
-            </div>
+            ${healthStripHtml}
           </div>
         `;
       } else if (devices.length > 0) {
@@ -3872,7 +4305,12 @@ git push origin main</pre>
 
     function disconnectPairedDevice(sessionId, ev) {
       if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
-      pairedDevicesList = pairedDevicesList.filter(d => d.sessionId !== sessionId);
+      const removedEntry = pairedDevicesList.find(d => d.sessionId === sessionId);
+      pairedDevicesList = pairedDevicesList.filter((d) => {
+        if (d.sessionId === sessionId) return false;
+        if (removedEntry && isSamePhysicalDevice(d, removedEntry)) return false;
+        return true;
+      });
       savePairedDevicesList();
 
       // Allow instant reconnect from the same device if re-triggered right after disconnecting
@@ -4326,6 +4764,8 @@ git push origin main</pre>
       selectedRecordingPhoneFilter = "ALL";
       selectedPinnedRecordingId = null;
       activeCallLogPermissionState = "UNKNOWN";
+      activeDeviceFeatureHealth = null;
+      previousDeviceFeatureHealth = null;
       resetRemoteFileManagerState();
       resetRemoteDeviceAppsState();
       setSocialAppFilter("ALL");
@@ -4373,6 +4813,12 @@ git push origin main</pre>
       renderMultiDeviceSwitcherBar();
       if (typeof renderWebGlobalConnectionBanner === "function") {
         renderWebGlobalConnectionBanner();
+      }
+      if (typeof renderSidebarHealthIndicators === "function") {
+        renderSidebarHealthIndicators();
+      }
+      if (typeof renderAllFeatureDiagnostics === "function") {
+        renderAllFeatureDiagnostics();
       }
       if (activeWebProgram === "DEVICE_MAP" && typeof renderDeviceLocationMapSection === "function") {
         renderDeviceLocationMapSection();
@@ -8283,6 +8729,8 @@ git push origin main</pre>
                 }
               } else if (status === "STOPPED") {
                 resetRemoteCameraUi("ক্যামেরা বন্ধ রয়েছে। লাইভ দেখতে নিচের বাটনে ক্লিক করুন।");
+              } else if (status === "IDLE") {
+                resetRemoteCameraUi("ক্যামেরা প্রস্তুত — নিচের বাটনে চাপলেই লাইভ চালু হবে।");
               } else if (status === "STARTING" && statusText) {
                 statusText.innerText = "মোবাইলের সাথে ক্যামেরা সংযোগ স্থাপন হচ্ছে...";
               }
@@ -8658,20 +9106,25 @@ git push origin main</pre>
       });
     }
 
-    async function requestCallLogsSyncFromWeb() {
+    async function requestCallLogsSyncFromWeb(opts) {
+      const isSilent = Boolean(opts && opts.silent);
       if (!activePairedSessionId) {
-        showGlobalNotifToast(
-          "পেয়ারিং প্রয়োজন!",
-          "কল হিস্টরি দেখার আগে QR কোড বা ১-ক্লিক কানেক্ট দিয়ে ফোনটি পেয়ার করুন।",
-          "📞 অফলাইন"
-        );
-        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
+        if (!isSilent) {
+          showGlobalNotifToast(
+            "পেয়ারিং প্রয়োজন!",
+            "কল হিস্টরি দেখার আগে QR কোড বা ১-ক্লিক কানেক্ট দিয়ে ফোনটি পেয়ার করুন।",
+            "📞 অফলাইন"
+          );
+          if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
+        }
         return;
       }
 
       const fb = await waitForPulseFirebase(2500);
       if (!fb || !fb.db) {
-        showGlobalNotifToast("ক্লাউড সংযোগ ত্রুটি", "Firebase প্রস্তুত নয়, একটু পর চেষ্টা করুন।", "⚠️ ত্রুটি");
+        if (!isSilent) {
+          showGlobalNotifToast("ক্লাউড সংযোগ ত্রুটি", "Firebase প্রস্তুত নয়, একটু পর চেষ্টা করুন।", "⚠️ ত্রুটি");
+        }
         return;
       }
 
@@ -8685,14 +9138,18 @@ git push origin main</pre>
           },
           { merge: true }
         );
-        showGlobalNotifToast(
-          "📞 কল হিস্টরি সিঙ্ক অনুরোধ পাঠানো হয়েছে",
-          "ফোনের সাম্প্রতিক কল লিস্ট লোড হচ্ছে (পারমিশন না থাকলে ফোনে Allow করুন)।",
-          "📞 কল সিঙ্ক"
-        );
+        if (!isSilent) {
+          showGlobalNotifToast(
+            "📞 কল হিস্টরি সিঙ্ক অনুরোধ পাঠানো হয়েছে",
+            "ফোনের সাম্প্রতিক কল লিস্ট লোড হচ্ছে (পারমিশন না থাকলে ফোনে Allow করুন)।",
+            "📞 কল সিঙ্ক"
+          );
+        }
       } catch (err) {
         console.error("Failed requesting call log sync:", err);
-        showGlobalNotifToast("সিঙ্ক ব্যর্থ", err.message || "ইন্টারনেট চেক করুন", "⚠️ ত্রুটি");
+        if (!isSilent) {
+          showGlobalNotifToast("সিঙ্ক ব্যর্থ", err.message || "ইন্টারনেট চেক করুন", "⚠️ ত্রুটি");
+        }
       }
     }
 
@@ -9236,6 +9693,8 @@ git push origin main</pre>
                 }
               } else if (status === "STOPPED") {
                 resetRemoteMicUi("মাইক্রোফোন বন্ধ রয়েছে। আবার শুনতে '🎙️ মাইক্রোফোন শুনুন' চাপুন।");
+              } else if (status === "IDLE") {
+                resetRemoteMicUi("মাইক্রোফোন প্রস্তুত — শুনতে '🎙️ মাইক্রোফোন শুনুন' চাপুন।");
               } else if (status === "STARTING" && statusText) {
                 statusText.innerText = "মোবাইলের মাইক্রোফোনের সাথে সংযোগ স্থাপন হচ্ছে...";
               }
@@ -11797,17 +12256,7 @@ git push origin main</pre>
       }
       if (isLocked) return;
 
-      const devices = getMergedMultiDevices();
-      const uniqueByInstallMap = new Map();
-      devices.forEach((d) => {
-        const key = (d.deviceId && String(d.deviceId).trim()) || d.sessionId;
-        if (!key) return;
-        const prev = uniqueByInstallMap.get(key);
-        if (!prev || (d.isOnline && !prev.isOnline) || ((d.lastSeenMs || 0) > (prev.lastSeenMs || 0))) {
-          uniqueByInstallMap.set(key, d);
-        }
-      });
-      const uniqueInstalledDevices = Array.from(uniqueByInstallMap.values());
+      const uniqueInstalledDevices = deduplicateDeviceList(getMergedMultiDevices());
       const totalInstalls = uniqueInstalledDevices.length;
       const onlineDevices = uniqueInstalledDevices.filter(d => d.isOnline).length;
       const pairedDevicesCount = uniqueInstalledDevices.filter(d => d.isPaired || !String(d.sessionId || "").startsWith("pulse_pair_dev_")).length;
@@ -12424,6 +12873,9 @@ git push origin main</pre>
         ensureWebProgramLoaded(key, opts);
       } catch (err) {
         console.warn("Program module load notice (" + key + "):", err);
+      }
+      if (typeof renderFeatureDiagnosticBanner === "function") {
+        try { renderFeatureDiagnosticBanner(key); } catch (_) {}
       }
 
       if (!opts || !opts.skipScroll) {

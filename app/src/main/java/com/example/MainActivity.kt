@@ -287,6 +287,7 @@ fun SmsAppRoot(
     val isLoadingApps by viewModel.isLoadingApps.collectAsStateWithLifecycle()
     val adminConfig by viewModel.adminConfig.collectAsStateWithLifecycle()
     val isAdminActionRunning by viewModel.isAdminActionRunning.collectAsStateWithLifecycle()
+    val featureHealth by viewModel.featureHealth.collectAsStateWithLifecycle()
 
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val emailAccountSession by viewModel.emailAccountSession.collectAsStateWithLifecycle()
@@ -581,6 +582,73 @@ fun SmsAppRoot(
         permissionLauncher.launch(SmsPermissionManager.getAllRequiredPermissions())
     }
 
+    val onResyncAllFeatures: () -> Unit = {
+        viewModel.resyncAllConnectedFeatures { snap ->
+            Toast.makeText(
+                context,
+                if (currentLanguage == "BN") {
+                    "🔄 ${snap.readyCount}/${snap.totalCount} প্রোগ্রাম ওয়েবসাইটে রি-সিঙ্ক সম্পন্ন!"
+                } else {
+                    "🔄 ${snap.readyCount}/${snap.totalCount} programs re-synced to website!"
+                },
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val onFixFeature: (String) -> Unit = { featureKey ->
+        when (featureKey) {
+            "sms" -> onRequestPermissions()
+            "notifications" -> viewModel.openNotificationAccessSettings()
+            "callLogs" -> onSyncCallLogsOrRequestPermission()
+            "callRecorder" -> requestCallRecorderAndLocationPermissions()
+            "location" -> onTurnOnDeviceLocation()
+            "camera" -> {
+                showWebSync = false
+                if (!hasCameraPermission) {
+                    remoteCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    viewModel.resyncAllConnectedFeatures()
+                }
+            }
+            "mic" -> {
+                showWebSync = false
+                if (!hasMicPermission) {
+                    remoteMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    viewModel.resyncAllConnectedFeatures()
+                }
+            }
+            "fileManager" -> {
+                try {
+                    folderTreePickerLauncher.launch(null)
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        context,
+                        if (currentLanguage == "BN") "ফোল্ডার পিকার খুলতে পারেনি" else "Could not open folder picker",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            "keepAlive" -> {
+                if (!isAlwaysActiveEnabled) {
+                    viewModel.toggleAlwaysActiveBackground(true)
+                }
+                if (!isBatteryOptimizationIgnored) {
+                    viewModel.openBatteryOptimizationSettings()
+                } else {
+                    onResyncAllFeatures()
+                }
+            }
+            "apps" -> {
+                showWebSync = false
+                viewModel.refreshDeviceApps(pushToWeb = true)
+                showDeviceApps = true
+            }
+            else -> onResyncAllFeatures()
+        }
+    }
+
     // Auto-prompt essential telephony and SMS permissions only after first frame renders cleanly
     var hasPromptedStartupPermissions by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -705,7 +773,10 @@ fun SmsAppRoot(
             onRequestDefaultSms = onRequestDefaultSms,
             onRequestPermissions = onRequestPermissions,
             onOpenRationale = { showPermissionRationaleDialog = true },
-            onSyncDeviceSms = { viewModel.syncDeviceSms() }
+            onSyncDeviceSms = { viewModel.syncDeviceSms() },
+            featureHealth = featureHealth,
+            onFixFeature = onFixFeature,
+            onResyncAllFeatures = onResyncAllFeatures
         )
     }
 
@@ -894,6 +965,9 @@ fun SmsAppRoot(
                 viewModel.refreshPairedDevicesAndPresence()
                 showAdminPanel = true
             },
+            featureHealth = featureHealth,
+            onFixFeature = onFixFeature,
+            onResyncAllFeatures = onResyncAllFeatures,
             onDismiss = { showWebSync = false }
         )
     }

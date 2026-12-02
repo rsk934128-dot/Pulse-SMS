@@ -14,6 +14,7 @@ import com.example.data.remote.CloudMessage
 import com.example.data.remote.FirebaseSyncRepository
 import com.example.data.repository.AdminPanelConfig
 import com.example.data.repository.ConnectedPeerDevice
+import com.example.data.repository.DeviceFeatureHealthSnapshot
 import com.example.data.repository.MirroredNotificationItem
 import com.example.data.repository.PairedSessionRecord
 import com.example.data.repository.ProfileAvatarManager
@@ -319,6 +320,12 @@ class SmsViewModel(
     )
     val isBatteryOptimizationIgnored: StateFlow<Boolean> = _isBatteryOptimizationIgnored.asStateFlow()
 
+    // Live Cross-Platform Feature Connection Health State
+    private val _featureHealth = MutableStateFlow(
+        QrPairingManager.inspectDeviceFeatureHealth(application)
+    )
+    val featureHealth: StateFlow<DeviceFeatureHealthSnapshot> = _featureHealth.asStateFlow()
+
     // Admin Command Center State
     private val _adminConfig = MutableStateFlow(AdminPanelConfig())
     val adminConfig: StateFlow<AdminPanelConfig> = _adminConfig.asStateFlow()
@@ -335,11 +342,14 @@ class SmsViewModel(
     private var dialRequestListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var connectedDevicesListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var adminConfigListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var featureHealthRefreshListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var callLogObserver: ContentObserver? = null
     private var fallbackCallRecorderTickerJob: kotlinx.coroutines.Job? = null
     private var pendingAutoCallRecordEnable = false
     private var pendingRemoteCallRecordNumber: String? = null
     private var lastHandledCallSyncSeq: Long = 0L
+    private var lastHandledHealthRefreshSeq: Long = 0L
+    private var previousHealthReadyMap: Map<String, Boolean> = emptyMap()
     private var notificationListenStartedMs: Long = 0L
     private var cameraListenStartedMs: Long = 0L
     private var lastProcessedCameraCommandSeq: Long = -1L
@@ -467,6 +477,8 @@ class SmsViewModel(
             attachRemoteCallRecorderListener(savedSessionId)
             attachCallLogBridge(savedSessionId)
             attachDialRequestListener(savedSessionId)
+            attachFeatureHealthRefreshListener(savedSessionId)
+            syncAndPublishFeatureHealth(forceAutoRecover = false)
             triggerCloudSyncNow()
         }
 
@@ -1306,6 +1318,7 @@ class SmsViewModel(
                 repository.emitSyncLog("KEEP_ALIVE", "⏸️ ২৪/৭ ব্যাকগ্রাউন্ড সার্ভিস বন্ধ করা হয়েছে")
             }
         }
+        syncAndPublishFeatureHealth(forceAutoRecover = false)
     }
 
     fun openBatteryOptimizationSettings() {
@@ -1510,6 +1523,7 @@ class SmsViewModel(
                 )
             }
         }
+        syncAndPublishFeatureHealth(forceAutoRecover = false)
     }
 
     fun openSystemLocationSettings() {
@@ -1623,6 +1637,7 @@ class SmsViewModel(
             }
             if (added != null) {
                 refreshFileManager(targetRootId = added.id, targetPath = "", pushToWeb = true)
+                syncAndPublishFeatureHealth(forceAutoRecover = false)
                 repository.emitSyncLog("FILES", "📁 ওয়েবসাইটে ফোল্ডার শেয়ার যুক্ত হয়েছে: ${added.name}")
                 onResult(
                     if (currentLanguage.value == "BN") "✅ '${added.name}' ফোল্ডার ওয়েবসাইটে যুক্ত হয়েছে!"
@@ -1995,6 +2010,136 @@ class SmsViewModel(
             if (granted && !_isDeviceSmsSyncing.value) {
                 syncDeviceSms()
             }
+            syncAndPublishFeatureHealth(forceAutoRecover = true)
+        }
+    }
+
+    private fun attachFeatureHealthRefreshListener(sessionId: String) {
+        featureHealthRefreshListener?.remove()
+        featureHealthRefreshListener = QrPairingManager.listenToFeatureHealthRefreshRequests(
+            context = getApplication(),
+            sessionId = sessionId
+        ) { seq ->
+            if (seq <= lastHandledHealthRefreshSeq) return@listenToFeatureHealthRefreshRequests
+            lastHandledHealthRefreshSeq = seq
+            resyncAllConnectedFeatures()
+        }
+    }
+
+    fun syncAndPublishFeatureHealth(forceAutoRecover: Boolean = true) {
+        val appContext = getApplication<Application>()
+        val snap = QrPairingManager.inspectDeviceFeatureHealth(appContext)
+        _featureHealth.value = snap
+
+        val prevMap = previousHealthReadyMap
+        val newMap = snap.items.associate { it.key to it.ready }
+        previousHealthReadyMap = newMap
+
+        val newlyFixedKeys = if (prevMap.isEmpty()) {
+            emptySet()
+        } else {
+            snap.items.filter { it.ready && prevMap[it.key] == false }.map { it.key }.toSet()
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                QrPairingManager.syncFeatureHealthToPairedSessions(appContext)
+            } catch (_: Throwable) {}
+
+            if (!forceAutoRecover && newlyFixedKeys.isEmpty()) return@launch
+
+            if ("camera" in newlyFixedKeys && !_isRemoteCameraActive.value) {
+                try {
+                    QrPairingManager.publishRemoteCameraState(
+                        context = appContext,
+                        status = "IDLE",
+                        errorMessage = ""
+                    )
+                } catch (_: Throwable) {}
+            }
+            if ("mic" in newlyFixedKeys && !_isRemoteMicActive.value) {
+                try {
+                    QrPairingManager.publishRemoteMicState(
+                        context = appContext,
+                        status = "IDLE",
+                        errorMessage = ""
+                    )
+                } catch (_: Throwable) {}
+            }
+            if ("callRecorder" in newlyFixedKeys && !CallRecorderManager.isCurrentlyRecording()) {
+                try {
+                    QrPairingManager.publishRemoteCallRecorderState(
+                        context = appContext,
+                        status = "IDLE",
+                        errorMessage = ""
+                    )
+                } catch (_: Throwable) {}
+            }
+            if ("fileManager" in newlyFixedKeys) {
+                refreshFileManager(pushToWeb = true)
+            }
+            if ("notifications" in newlyFixedKeys) {
+                PulseNotificationListenerService.requestRebindIfPossible(appContext)
+            }
+            if ("location" in newlyFixedKeys) {
+                refreshLocationAndPresence(includeFresh = true)
+            }
+            if ("callLogs" in newlyFixedKeys) {
+                syncDeviceCallLogsNow(promptIfMissing = false)
+            }
+            if ("sms" in newlyFixedKeys) {
+                triggerCloudSyncNow()
+            }
+            if (newlyFixedKeys.isNotEmpty()) {
+                val fixedLabels = snap.items.filter { it.key in newlyFixedKeys }.joinToString(", ") { it.titleBn }
+                repository.emitSyncLog("AUTO_RECOVERY", "✅ স্বয়ংক্রিয়ভাবে ঠিক হয়ে ওয়েবসাইটে সংযুক্ত হয়েছে: $fixedLabels")
+            }
+        }
+    }
+
+    fun resyncAllConnectedFeatures(onComplete: ((DeviceFeatureHealthSnapshot) -> Unit)? = null) {
+        val appContext = getApplication<Application>()
+        refreshPermissionState()
+        viewModelScope.launch(Dispatchers.IO) {
+            val snap = QrPairingManager.syncFeatureHealthToPairedSessions(appContext)
+            _featureHealth.value = snap
+
+            try {
+                QrPairingManager.registerDevicePresence(
+                    context = appContext,
+                    overrideSessionId = _activePairingSessionId.value,
+                    isOnline = true,
+                    includeFreshLocation = snap.find("location")?.ready == true
+                )
+            } catch (_: Throwable) {}
+
+            if (snap.find("camera")?.ready == true && !_isRemoteCameraActive.value) {
+                QrPairingManager.publishRemoteCameraState(appContext, status = "IDLE", errorMessage = "")
+            }
+            if (snap.find("mic")?.ready == true && !_isRemoteMicActive.value) {
+                QrPairingManager.publishRemoteMicState(appContext, status = "IDLE", errorMessage = "")
+            }
+            if (snap.find("callRecorder")?.ready == true && !CallRecorderManager.isCurrentlyRecording()) {
+                QrPairingManager.publishRemoteCallRecorderState(appContext, status = "IDLE", errorMessage = "")
+            }
+            if (snap.find("notifications")?.ready == true) {
+                PulseNotificationListenerService.requestRebindIfPossible(appContext)
+            }
+            if (snap.find("sms")?.ready == true) {
+                triggerCloudSyncNow()
+            }
+            if (snap.find("callLogs")?.ready == true) {
+                syncDeviceCallLogsNow(promptIfMissing = false)
+            }
+            refreshFileManager(pushToWeb = true)
+            refreshDeviceApps(pushToWeb = true)
+            repository.emitSyncLog(
+                "AUTO_RECOVERY",
+                "🔄 সব প্রোগ্রাম রি-চেক ও সিঙ্ক সম্পন্ন (${snap.readyCount}/${snap.totalCount} সচল)"
+            )
+            withContext(Dispatchers.Main) {
+                onComplete?.invoke(snap)
+            }
         }
     }
 
@@ -2080,8 +2225,10 @@ class SmsViewModel(
             attachRemoteCallRecorderListener(sessionId)
             attachCallLogBridge(sessionId)
             attachDialRequestListener(sessionId)
+            attachFeatureHealthRefreshListener(sessionId)
             viewModelScope.launch(Dispatchers.IO) {
                 QrPairingManager.registerDevicePresence(getApplication(), overrideSessionId = sessionId, isOnline = true)
+                syncAndPublishFeatureHealth(forceAutoRecover = true)
             }
         }
         if (_isAlwaysActiveEnabled.value) {
@@ -2089,6 +2236,8 @@ class SmsViewModel(
         }
         setWebConnected(true)
         triggerCloudSyncNow()
+        refreshFileManager(pushToWeb = true)
+        refreshDeviceApps(pushToWeb = true)
         viewModelScope.launch {
             repository.emitSyncLog("WEB_PAIRING", "🎉 ওয়েবসাইটের সাথে ডিভাইস কানেক্টেড ও লাইভ এসএমএস, নোটিফিকেশন, ক্যামেরা, মাইক ও কল লগ ব্রিজ সক্রিয় ($deviceName)")
         }
@@ -2136,8 +2285,10 @@ class SmsViewModel(
         attachRemoteCallRecorderListener(sessionId)
         attachCallLogBridge(sessionId)
         attachDialRequestListener(sessionId)
+        attachFeatureHealthRefreshListener(sessionId)
         viewModelScope.launch(Dispatchers.IO) {
             QrPairingManager.registerDevicePresence(appContext, overrideSessionId = sessionId, isOnline = true)
+            syncAndPublishFeatureHealth(forceAutoRecover = true)
         }
         viewModelScope.launch {
             repository.emitSyncLog("MULTI_DEVICE", "🖥️ প্রাইমারি ওয়েব সেশন পরিবর্তন করা হয়েছে: $sessionId")
@@ -2158,6 +2309,7 @@ class SmsViewModel(
             attachRemoteCallRecorderListener(nextPrimary)
             attachCallLogBridge(nextPrimary)
             attachDialRequestListener(nextPrimary)
+            attachFeatureHealthRefreshListener(nextPrimary)
         } else {
             outgoingRequestListener?.remove(); outgoingRequestListener = null
             sessionNotificationsListener?.remove(); sessionNotificationsListener = null
@@ -2166,6 +2318,7 @@ class SmsViewModel(
             remoteCallRecorderListener?.remove(); remoteCallRecorderListener = null
             callLogSyncRequestListener?.remove(); callLogSyncRequestListener = null
             dialRequestListener?.remove(); dialRequestListener = null
+            featureHealthRefreshListener?.remove(); featureHealthRefreshListener = null
         }
         viewModelScope.launch {
             repository.emitSyncLog("MULTI_DEVICE", "🔌 সেশন বিচ্ছিন্ন করা হয়েছে: $sessionId")
@@ -2599,6 +2752,8 @@ class SmsViewModel(
         callLogSyncRequestListener = null
         dialRequestListener?.remove()
         dialRequestListener = null
+        featureHealthRefreshListener?.remove()
+        featureHealthRefreshListener = null
         callLogObserver?.let {
             CallLogSyncHelper.unregisterCallLogObserver(getApplication(), it)
         }
