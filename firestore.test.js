@@ -588,3 +588,89 @@ test("Pairing session: remote device apps listing and control commands work clea
   );
 });
 
+test("Pairing session: live screen monitor state and frame sync work under rules", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const screenDoc = unauthDb.collection("pairing_sessions").doc("pulse_pair_test123").collection("screen_monitor").doc("live");
+
+  await assertSucceeds(
+    screenDoc.set({
+      id: "live",
+      command: "START",
+      commandSeq: 1700000400,
+      status: "STARTING",
+      quality: "SD",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  await assertSucceeds(
+    screenDoc.set({
+      id: "live",
+      status: "ACTIVE",
+      permissionGranted: true,
+      quality: "HD",
+      frameBase64: "data:image/jpeg;base64,dGVzdA==",
+      frameSeq: 1,
+      width: 540,
+      height: 1170,
+      deviceName: "OPPO CPH2387",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  await assertSucceeds(screenDoc.get());
+
+  // Invalid quality or status must fail
+  await assertFails(
+    screenDoc.set({
+      id: "live",
+      status: "HACKED",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+});
+
+test("Pairing session: remote screen control gestures and accessibility status work under rules", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ctrlDoc = unauthDb.collection("pairing_sessions").doc("pulse_pair_test123").collection("screen_control").doc("live");
+
+  await assertSucceeds(
+    ctrlDoc.set({
+      id: "live",
+      action: "TAP",
+      actionSeq: 1700000500,
+      xNorm: 0.5,
+      yNorm: 0.72,
+      durationMs: 55,
+      status: "EXECUTING",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  await assertSucceeds(
+    ctrlDoc.set({
+      id: "live",
+      controlEnabled: true,
+      screenWidth: 1080,
+      screenHeight: 2400,
+      status: "OK",
+      lastExecutedSeq: 1700000500,
+      lastActionResult: "ট্যাপ সম্পন্ন (540, 1728)",
+      deviceName: "OPPO CPH2387",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  // Out-of-range coordinates must fail
+  await assertFails(
+    ctrlDoc.set({
+      id: "live",
+      action: "TAP",
+      xNorm: 1.5,
+      yNorm: 0.5,
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+});
+
+

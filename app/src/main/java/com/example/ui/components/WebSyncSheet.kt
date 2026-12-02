@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.LocationOn
@@ -101,6 +102,7 @@ fun WebSyncSheet(
     callRecordingDurationSec: Long = 0L,
     callRecordingTargetNumber: String = "",
     recordedCallsCount: Int = 0,
+    pendingOfflineCallRecordingsCount: Int = 0,
     hasLocationPermission: Boolean = false,
     isSystemLocationEnabled: Boolean = false,
     isLiveLocationSharingEnabled: Boolean = true,
@@ -145,6 +147,17 @@ fun WebSyncSheet(
     featureHealth: DeviceFeatureHealthSnapshot? = null,
     onFixFeature: (String) -> Unit = {},
     onResyncAllFeatures: () -> Unit = {},
+    isScreenMonitorPermissionGranted: Boolean = false,
+    isScreenMonitorStreaming: Boolean = false,
+    screenMonitorFrameCount: Int = 0,
+    screenMonitorQuality: String = "SD",
+    onStartOrRequestScreenMonitor: () -> Unit = {},
+    onPauseScreenMonitor: () -> Unit = {},
+    onStopScreenMonitor: () -> Unit = {},
+    onSelectScreenMonitorQuality: (String) -> Unit = {},
+    isScreenControlEnabled: Boolean = false,
+    screenControlExecutedCount: Int = 0,
+    onOpenScreenControlSettings: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -329,9 +342,9 @@ fun WebSyncSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isBatteryOptimizationIgnored) {
-                                if (language == "BN") "✅ ব্যাটারি আনরেস্ট্রিক্টেড চালু (সিস্টেম বন্ধ করবে না)" else "✅ Battery Unrestricted Active"
+                                if (language == "BN") "✅ ব্যাটারি ব্যাকগ্রাউন্ড সুরক্ষিত (App Info দেখুন)" else "✅ Battery Protected (View App Info)"
                             } else {
-                                if (language == "BN") "🔋 ব্যাটারি অপ্টিমাইজেশন বন্ধ করুন (Unrestricted দিন)" else "🔋 Allow Unrestricted Battery Usage"
+                                if (language == "BN") "🔋 ব্যাটারি ব্যাকগ্রাউন্ড চালু করুন (App Info → Battery)" else "🔋 Allow Background Battery (App Info)"
                             },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1024,6 +1037,230 @@ fun WebSyncSheet(
                         )
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Live Screen Monitor Permission & Quality Card
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = when {
+                            isScreenMonitorStreaming -> Color(0xFFECFDF5)
+                            isScreenMonitorPermissionGranted -> Color(0xFFF0F9FF)
+                            else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+                        },
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = 1.dp,
+                            color = when {
+                                isScreenMonitorStreaming -> Color(0xFF10B981).copy(alpha = 0.5f)
+                                isScreenMonitorPermissionGranted -> Color(0xFF0284C7).copy(alpha = 0.45f)
+                                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isScreenMonitorStreaming) Color(0xFF10B981).copy(alpha = 0.16f)
+                                                else Color(0xFF0284C7).copy(alpha = 0.14f)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ScreenShare,
+                                            contentDescription = null,
+                                            tint = if (isScreenMonitorStreaming) Color(0xFF059669) else Color(0xFF0284C7),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = if (language == "BN") "🖥️ লাইভ স্ক্রিন মনিটর পারমিশন" else "🖥️ Live Screen Monitor Permission",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = when {
+                                                isScreenMonitorStreaming -> if (language == "BN") {
+                                                    "🟢 লাইভ স্ক্রিন ওয়েবে দেখাচ্ছে (${screenMonitorFrameCount} frames · $screenMonitorQuality)"
+                                                } else {
+                                                    "🟢 Streaming live to web (${screenMonitorFrameCount} frames · $screenMonitorQuality)"
+                                                }
+                                                isScreenMonitorPermissionGranted -> if (language == "BN") {
+                                                    "🔵 পারমিশন চালু আছে — ওয়েব থেকে 'লাইভ স্ক্রিন মনিটর' খুললেই দেখাবে"
+                                                } else {
+                                                    "🔵 Permission ON — open Screen Monitor on website anytime"
+                                                }
+                                                else -> if (language == "BN") {
+                                                    "একবার পারমিশন অন করলে ওয়েবসাইট থেকে মোবাইলের লাইভ স্ক্রিন দেখা যাবে"
+                                                } else {
+                                                    "Grant Screen Monitor permission to view phone screen on website"
+                                                }
+                                            },
+                                            fontSize = 11.sp,
+                                            color = when {
+                                                isScreenMonitorStreaming -> Color(0xFF047857)
+                                                isScreenMonitorPermissionGranted -> Color(0xFF0369A1)
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = screenMonitorQuality == "SD",
+                                    onClick = { onSelectScreenMonitorQuality("SD") },
+                                    label = { Text(if (language == "BN") "SD দ্রুত" else "SD Fast", fontSize = 11.sp) }
+                                )
+                                FilterChip(
+                                    selected = screenMonitorQuality == "HD",
+                                    onClick = { onSelectScreenMonitorQuality("HD") },
+                                    label = { Text(if (language == "BN") "HD পরিষ্কার" else "HD Clear", fontSize = 11.sp) }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (!isScreenMonitorPermissionGranted) {
+                                Button(
+                                    onClick = onStartOrRequestScreenMonitor,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("websync_enable_screen_monitor_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ScreenShare,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (language == "BN") "🖥️ স্ক্রিন মনিটর পারমিশন অন করুন" else "🖥️ Enable Screen Monitor Permission",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            if (isScreenMonitorStreaming) onPauseScreenMonitor()
+                                            else onStartOrRequestScreenMonitor()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isScreenMonitorStreaming) Color(0xFFD97706) else Color(0xFF059669)
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("websync_toggle_screen_stream_button")
+                                    ) {
+                                        Text(
+                                            text = if (isScreenMonitorStreaming) {
+                                                if (language == "BN") "⏸️ স্ট্রিম পজ" else "⏸️ Pause"
+                                            } else {
+                                                if (language == "BN") "▶️ লাইভ চালু" else "▶️ Go Live"
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onStopScreenMonitor,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("websync_stop_screen_monitor_button")
+                                    ) {
+                                        Text(
+                                            text = if (language == "BN") "⏹️ বন্ধ করুন" else "⏹️ Stop",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFDC2626)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = Color(0xFF0284C7).copy(alpha = 0.2f))
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (language == "BN") "🎮 রিমোট স্ক্রিন কন্ট্রোল (Touch & Nav)" else "🎮 Remote Screen Control (Touch & Nav)",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (isScreenControlEnabled) {
+                                            if (language == "BN") "🟢 অ্যাক্সেসিবিলিটি কন্ট্রোল চালু ($screenControlExecutedCount টি অ্যাকশন)" else "🟢 Accessibility control ON ($screenControlExecutedCount actions)"
+                                        } else {
+                                            if (language == "BN") "ওয়েবসাইট থেকে টাচ, সোয়াইপ ও ব্যাক/হোম কন্ট্রোল করতে চালু করুন" else "Enable to allow touch, swipe & navigation from web"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = if (isScreenControlEnabled) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = onOpenScreenControlSettings,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("websync_screen_control_settings_button")
+                                ) {
+                                    Text(
+                                        text = if (isScreenControlEnabled) {
+                                            if (language == "BN") "সেটিংস" else "Settings"
+                                        } else {
+                                            if (language == "BN") "চালু করুন" else "Enable"
+                                        },
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isScreenControlEnabled) Color(0xFF059669) else Color(0xFF0284C7)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(8.dp))
 
                     OutlinedButton(
@@ -1207,13 +1444,25 @@ fun WebSyncSheet(
                                 )
                                 Text(
                                     text = if (language == "BN") {
-                                        "প্রতিটি নাম্বারের রেকর্ডিং ও লাইভ লোকেশন ওয়েব ম্যাপে পাঠান (${recordedCallsCount}টি)"
+                                        "অফলাইন/অনলাইন অটো রেকর্ড · সর্বোচ্চ ৫০টি রাখবে (বেশি হলে অটো ডিলিট) · সিঙ্ক: ${recordedCallsCount}টি"
                                     } else {
-                                        "Send call audio & location pinned by phone number (${recordedCallsCount})"
+                                        "Offline/online auto record · keeps max 50 (auto-deletes older) · Synced: ${recordedCallsCount}"
                                     },
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (pendingOfflineCallRecordingsCount > 0) {
+                                    Text(
+                                        text = if (language == "BN") {
+                                            "📴 অফলাইনে ${pendingOfflineCallRecordingsCount}টি কল রেকর্ড সেভ আছে — অনলাইন হলেই ওয়েবসাইটে যাবে"
+                                        } else {
+                                            "📴 $pendingOfflineCallRecordingsCount offline recording(s) queued — will auto-upload online"
+                                        },
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFD97706)
+                                    )
+                                }
                             }
                         }
 
@@ -1227,11 +1476,11 @@ fun WebSyncSheet(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (autoCallRecordingEnabled) {
-                            if (language == "BN") "✅ অটো কল রেকর্ডিং চালু (সাধারণ কল এবং WhatsApp/Telegram/IMO/Messenger কলে কথা বলার সময় রেকর্ড হয়ে ওয়েবে যাবে)"
-                            else "✅ Auto Call Recording ON (records cellular & WhatsApp/Telegram/IMO/Messenger calls and uploads)"
+                            if (language == "BN") "✅ অটো কল রেকর্ডিং চালু (অফলাইন/অনলাইন সব কল রেকর্ড হয়ে ওয়েবে যাবে এবং ৫০টির বেশি হলে পুরনোগুলো অটো ডিলিট হবে)"
+                            else "✅ Auto Call Recording ON (records offline/online, syncs automatically, auto-deletes beyond 50)"
                         } else {
-                            if (language == "BN") "সুইচ অন করলে কথা বলার সময় অটো কল রেকর্ড হয়ে ওয়েবসাইটে শুনতে পারবেন; অথবা নিচ থেকে ম্যানুয়ালি রেকর্ড করুন।"
-                            else "Turn on to auto-record calls (cellular & VoIP) and listen on the website, or record manually below."
+                            if (language == "BN") "সুইচ অন করলে অফলাইন/অনলাইন সব কল অটো রেকর্ড হয়ে ওয়েবে যাবে (সর্বোচ্চ ৫০টি থাকবে)।"
+                            else "Turn on to auto-record calls offline & online and sync to website (keeps latest 50)."
                         },
                         fontSize = 11.sp,
                         color = if (autoCallRecordingEnabled) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant

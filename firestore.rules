@@ -78,6 +78,49 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidScreenMonitorState(data) {
+      return (!('id' in data) || (data.id is string && data.id == 'live')) &&
+             (!('command' in data) || data.command in ['NONE', 'START', 'PAUSE', 'STOP', 'CAPTURE_HD', 'SET_QUALITY']) &&
+             (!('commandSeq' in data) || (data.commandSeq is int && data.commandSeq >= 0)) &&
+             (!('status' in data) || data.status in ['IDLE', 'READY', 'STARTING', 'ACTIVE', 'PAUSED', 'STOPPED', 'PERMISSION_NEEDED', 'ERROR']) &&
+             (!('permissionGranted' in data) || data.permissionGranted is bool) &&
+             (!('quality' in data) || data.quality in ['SD', 'HD']) &&
+             (!('frameBase64' in data) || (data.frameBase64 is string && data.frameBase64.size() <= 750000)) &&
+             (!('hdFrameBase64' in data) || (data.hdFrameBase64 is string && data.hdFrameBase64.size() <= 750000)) &&
+             (!('frameSeq' in data) || (data.frameSeq is int && data.frameSeq >= 0)) &&
+             (!('hdSeq' in data) || (data.hdSeq is int && data.hdSeq >= 0)) &&
+             (!('width' in data) || (data.width is int && data.width >= 0 && data.width <= 4096)) &&
+             (!('height' in data) || (data.height is int && data.height >= 0 && data.height <= 4096)) &&
+             (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 100)) &&
+             (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 300)) &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidScreenControlState(data) {
+      return (!('id' in data) || (data.id is string && data.id == 'live')) &&
+             (!('action' in data) || data.action in [
+               'NONE', 'TAP', 'LONG_PRESS', 'SWIPE', 'BACK', 'HOME', 'RECENTS',
+               'NOTIFICATIONS', 'QUICK_SETTINGS', 'POWER_DIALOG', 'LOCK_SCREEN',
+               'SCROLL_UP', 'SCROLL_DOWN', 'INPUT_TEXT', 'VOLUME_UP', 'VOLUME_DOWN',
+               'PING_STATUS'
+             ]) &&
+             (!('actionSeq' in data) || (data.actionSeq is int && data.actionSeq >= 0)) &&
+             (!('xNorm' in data) || (data.xNorm is number && data.xNorm >= 0 && data.xNorm <= 1)) &&
+             (!('yNorm' in data) || (data.yNorm is number && data.yNorm >= 0 && data.yNorm <= 1)) &&
+             (!('endXNorm' in data) || (data.endXNorm is number && data.endXNorm >= 0 && data.endXNorm <= 1)) &&
+             (!('endYNorm' in data) || (data.endYNorm is number && data.endYNorm >= 0 && data.endYNorm <= 1)) &&
+             (!('durationMs' in data) || (data.durationMs is int && data.durationMs >= 10 && data.durationMs <= 5000)) &&
+             (!('inputText' in data) || (data.inputText is string && data.inputText.size() <= 500)) &&
+             (!('controlEnabled' in data) || data.controlEnabled is bool) &&
+             (!('screenWidth' in data) || (data.screenWidth is int && data.screenWidth >= 0 && data.screenWidth <= 8192)) &&
+             (!('screenHeight' in data) || (data.screenHeight is int && data.screenHeight >= 0 && data.screenHeight <= 8192)) &&
+             (!('status' in data) || data.status in ['IDLE', 'READY', 'EXECUTING', 'OK', 'PERMISSION_NEEDED', 'ERROR']) &&
+             (!('lastActionResult' in data) || (data.lastActionResult is string && data.lastActionResult.size() <= 300)) &&
+             (!('lastExecutedSeq' in data) || (data.lastExecutedSeq is int && data.lastExecutedSeq >= 0)) &&
+             (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 100)) &&
+             data.updatedAt is timestamp;
+    }
+
     function isValidCallLogItem(data) {
       return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
              data.number is string && data.number.size() > 0 && data.number.size() <= 100 &&
@@ -345,6 +388,38 @@ service cloud.firestore {
                          isValidCameraState(request.resource.data);
 
         allow delete: if isValidId(sessionId) && cameraDocId == 'live';
+      }
+
+      match /screen_monitor/{screenDocId} {
+        allow get: if isValidId(sessionId) && screenDocId == 'live';
+        allow list: if false;
+
+        allow create, update: if isValidId(sessionId) &&
+                         screenDocId == 'live' &&
+                         request.resource.data.keys().hasOnly([
+                           'id', 'command', 'commandSeq', 'status', 'permissionGranted', 'quality',
+                           'frameBase64', 'hdFrameBase64', 'frameSeq', 'hdSeq',
+                           'width', 'height', 'deviceName', 'errorMessage', 'updatedAt'
+                         ]) &&
+                         isValidScreenMonitorState(request.resource.data);
+
+        allow delete: if isValidId(sessionId) && screenDocId == 'live';
+      }
+
+      match /screen_control/{controlDocId} {
+        allow get: if isValidId(sessionId) && controlDocId == 'live';
+        allow list: if false;
+
+        allow create, update: if isValidId(sessionId) &&
+                         controlDocId == 'live' &&
+                         request.resource.data.keys().hasOnly([
+                           'id', 'action', 'actionSeq', 'xNorm', 'yNorm', 'endXNorm', 'endYNorm',
+                           'durationMs', 'inputText', 'controlEnabled', 'screenWidth', 'screenHeight',
+                           'status', 'lastActionResult', 'lastExecutedSeq', 'deviceName', 'updatedAt'
+                         ]) &&
+                         isValidScreenControlState(request.resource.data);
+
+        allow delete: if isValidId(sessionId) && controlDocId == 'live';
       }
 
       match /call_logs/{callId} {

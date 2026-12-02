@@ -24,6 +24,8 @@ import com.example.telephony.DeviceCallLogItem
 import com.example.telephony.DeviceFileManagerHelper
 import com.example.telephony.PulseKeepAliveService
 import com.example.telephony.PulseNotificationListenerService
+import com.example.telephony.PulseScreenControlService
+import com.example.telephony.ScreenMonitorService
 import com.example.telephony.SmsPermissionManager
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
@@ -31,6 +33,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +89,27 @@ data class RemoteCameraCommand(
 data class RemoteMicCommand(
     val command: String,
     val commandSeq: Long,
+    val status: String,
+    val updatedAtMs: Long
+)
+
+data class ScreenMonitorCommand(
+    val command: String,
+    val commandSeq: Long,
+    val status: String,
+    val quality: String,
+    val updatedAtMs: Long
+)
+
+data class ScreenControlCommand(
+    val action: String,
+    val actionSeq: Long,
+    val xNorm: Double,
+    val yNorm: Double,
+    val endXNorm: Double,
+    val endYNorm: Double,
+    val durationMs: Long,
+    val inputText: String,
     val status: String,
     val updatedAtMs: Long
 )
@@ -1439,6 +1463,278 @@ object QrPairingManager {
     }
 
     /**
+     * Listens for Screen Monitor commands (START, PAUSE, STOP, CAPTURE_HD, SET_QUALITY)
+     * issued by the paired Website on `/pairing_sessions/{sessionId}/screen_monitor/live`.
+     */
+    fun listenToScreenMonitorCommands(
+        context: Context,
+        sessionId: String,
+        onCommand: (ScreenMonitorCommand) -> Unit
+    ): ListenerRegistration? {
+        val appContext = context.applicationContext ?: context
+        val dbId = resolveDatabaseId(appContext)
+        val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+
+        if (ensureFirebaseAvailable(appContext)) {
+            val fs = getNamedFirestore(appContext, dbId)
+            if (fs != null) {
+                var restFallback: ListenerRegistration? = null
+                val sdkListener = try {
+                    fs.collection("pairing_sessions")
+                        .document(sessionId)
+                        .collection("screen_monitor")
+                        .document("live")
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null) {
+                                Log.w(TAG, "Screen monitor Firestore listener error (${error.message}), switching to REST polling")
+                                if (restFallback == null) {
+                                    restFallback = startScreenMonitorRestPolling(projectId, dbId, sessionId, onCommand)
+                                }
+                                return@addSnapshotListener
+                            }
+                            if (snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                            val cmd = snapshot.getString("command")?.trim() ?: "NONE"
+                            val cmdSeq = snapshot.getLong("commandSeq") ?: 0L
+                            val status = snapshot.getString("status")?.trim() ?: "IDLE"
+                            val quality = snapshot.getString("quality")?.trim()?.takeIf { it == "HD" || it == "SD" } ?: "SD"
+                            val updatedAtMs = snapshot.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+                            onCommand(ScreenMonitorCommand(cmd, cmdSeq, status, quality, updatedAtMs))
+                        }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Could not attach screen monitor listener: ${t.message}")
+                    null
+                }
+                if (sdkListener != null) {
+                    return ListenerRegistration {
+                        try { sdkListener.remove() } catch (_: Throwable) {}
+                        try { restFallback?.remove() } catch (_: Throwable) {}
+                    }
+                }
+            }
+        }
+
+        Log.i(TAG, "Using Firestore REST polling for screen monitor commands ($sessionId)")
+        return startScreenMonitorRestPolling(projectId, dbId, sessionId, onCommand)
+    }
+
+    /**
+     * Publishes live screen monitor permission status & compressed JPEG screen frames to `/pairing_sessions/{sessionId}/screen_monitor/live`.
+     */
+    suspend fun publishScreenMonitorState(
+        context: Context,
+        sessionId: String? = null,
+        status: String? = null,
+        permissionGranted: Boolean? = null,
+        quality: String? = null,
+        frameBase64: String? = null,
+        hdFrameBase64: String? = null,
+        frameSeq: Int? = null,
+        hdSeq: Int? = null,
+        width: Int? = null,
+        height: Int? = null,
+        errorMessage: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext ?: context
+        val targetSession = sessionId?.takeIf { it.isNotBlank() } ?: getActiveSessionId(appContext) ?: return@withContext false
+        val dbId = resolveDatabaseId(appContext)
+        val deviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(100)
+
+        val payload = hashMapOf<String, Any>(
+            "id" to "live",
+            "deviceName" to deviceName,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        status?.let { payload["status"] = it }
+        permissionGranted?.let { payload["permissionGranted"] = it }
+        quality?.let { payload["quality"] = if (it == "HD") "HD" else "SD" }
+        frameBase64?.takeIf { it.length <= 740_000 }?.let { payload["frameBase64"] = it }
+        hdFrameBase64?.takeIf { it.length <= 740_000 }?.let { payload["hdFrameBase64"] = it }
+        frameSeq?.let { payload["frameSeq"] = it }
+        hdSeq?.let { payload["hdSeq"] = it }
+        width?.let { payload["width"] = it }
+        height?.let { payload["height"] = it }
+        errorMessage?.let { payload["errorMessage"] = it.take(300) }
+
+        var ok = false
+        if (ensureFirebaseAvailable(appContext)) {
+            val fs = getNamedFirestore(appContext, dbId)
+            if (fs != null) {
+                try {
+                    fs.collection("pairing_sessions")
+                        .document(targetSession)
+                        .collection("screen_monitor")
+                        .document("live")
+                        .set(payload, SetOptions.merge())
+                        .await()
+                    ok = true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Firestore screen monitor write error: ${e.message}")
+                }
+            }
+        }
+
+        if (!ok) {
+            val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+            ok = writeScreenMonitorStateViaRest(
+                projectId = projectId,
+                databaseId = dbId,
+                sessionId = targetSession,
+                deviceName = deviceName,
+                status = status,
+                permissionGranted = permissionGranted,
+                quality = quality,
+                frameBase64 = frameBase64?.takeIf { it.length <= 740_000 },
+                hdFrameBase64 = hdFrameBase64?.takeIf { it.length <= 740_000 },
+                frameSeq = frameSeq,
+                hdSeq = hdSeq,
+                width = width,
+                height = height,
+                errorMessage = errorMessage
+            )
+        }
+        ok
+    }
+
+    /**
+     * Listens for remote Screen Control actions (TAP, SWIPE, BACK, HOME, RECENTS, INPUT_TEXT, etc.)
+     * sent by the paired Website on `/pairing_sessions/{sessionId}/screen_control/live`.
+     */
+    fun listenToScreenControlCommands(
+        context: Context,
+        sessionId: String,
+        onCommand: (ScreenControlCommand) -> Unit
+    ): ListenerRegistration? {
+        val appContext = context.applicationContext ?: context
+        val dbId = resolveDatabaseId(appContext)
+        val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+
+        if (ensureFirebaseAvailable(appContext)) {
+            val fs = getNamedFirestore(appContext, dbId)
+            if (fs != null) {
+                var restFallback: ListenerRegistration? = null
+                val sdkListener = try {
+                    fs.collection("pairing_sessions")
+                        .document(sessionId)
+                        .collection("screen_control")
+                        .document("live")
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null) {
+                                Log.w(TAG, "Screen control Firestore listener error (${error.message}), switching to REST polling")
+                                if (restFallback == null) {
+                                    restFallback = startScreenControlRestPolling(projectId, dbId, sessionId, onCommand)
+                                }
+                                return@addSnapshotListener
+                            }
+                            if (snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                            val action = snapshot.getString("action")?.trim() ?: "NONE"
+                            val actionSeq = snapshot.getLong("actionSeq") ?: 0L
+                            val xNorm = snapshot.getDouble("xNorm") ?: 0.5
+                            val yNorm = snapshot.getDouble("yNorm") ?: 0.5
+                            val endXNorm = snapshot.getDouble("endXNorm") ?: 0.5
+                            val endYNorm = snapshot.getDouble("endYNorm") ?: 0.5
+                            val durationMs = snapshot.getLong("durationMs") ?: 60L
+                            val inputText = snapshot.getString("inputText") ?: ""
+                            val status = snapshot.getString("status")?.trim() ?: "IDLE"
+                            val updatedAtMs = snapshot.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+                            onCommand(
+                                ScreenControlCommand(
+                                    action = action,
+                                    actionSeq = actionSeq,
+                                    xNorm = xNorm,
+                                    yNorm = yNorm,
+                                    endXNorm = endXNorm,
+                                    endYNorm = endYNorm,
+                                    durationMs = durationMs,
+                                    inputText = inputText,
+                                    status = status,
+                                    updatedAtMs = updatedAtMs
+                                )
+                            )
+                        }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Could not attach screen control listener: ${t.message}")
+                    null
+                }
+                if (sdkListener != null) {
+                    return ListenerRegistration {
+                        try { sdkListener.remove() } catch (_: Throwable) {}
+                        try { restFallback?.remove() } catch (_: Throwable) {}
+                    }
+                }
+            }
+        }
+
+        Log.i(TAG, "Using Firestore REST polling for screen control ($sessionId)")
+        return startScreenControlRestPolling(projectId, dbId, sessionId, onCommand)
+    }
+
+    /**
+     * Publishes Accessibility screen control readiness & execution status to `/pairing_sessions/{sessionId}/screen_control/live`.
+     */
+    suspend fun publishScreenControlState(
+        context: Context,
+        sessionId: String? = null,
+        controlEnabled: Boolean? = null,
+        status: String? = null,
+        screenWidth: Int? = null,
+        screenHeight: Int? = null,
+        lastExecutedSeq: Long? = null,
+        lastActionResult: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext ?: context
+        val targetSession = sessionId?.takeIf { it.isNotBlank() } ?: getActiveSessionId(appContext) ?: return@withContext false
+        val dbId = resolveDatabaseId(appContext)
+        val deviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(100)
+
+        val payload = hashMapOf<String, Any>(
+            "id" to "live",
+            "deviceName" to deviceName,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        controlEnabled?.let { payload["controlEnabled"] = it }
+        status?.let { payload["status"] = it }
+        screenWidth?.let { payload["screenWidth"] = it.coerceIn(0, 8192) }
+        screenHeight?.let { payload["screenHeight"] = it.coerceIn(0, 8192) }
+        lastExecutedSeq?.let { payload["lastExecutedSeq"] = it.coerceAtLeast(0L) }
+        lastActionResult?.let { payload["lastActionResult"] = it.take(300) }
+
+        var ok = false
+        if (ensureFirebaseAvailable(appContext)) {
+            val fs = getNamedFirestore(appContext, dbId)
+            if (fs != null) {
+                try {
+                    fs.collection("pairing_sessions")
+                        .document(targetSession)
+                        .collection("screen_control")
+                        .document("live")
+                        .set(payload, SetOptions.merge())
+                        .await()
+                    ok = true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Firestore screen control write error: ${e.message}")
+                }
+            }
+        }
+
+        if (!ok) {
+            val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+            ok = writeScreenControlStateViaRest(
+                projectId = projectId,
+                databaseId = dbId,
+                sessionId = targetSession,
+                deviceName = deviceName,
+                controlEnabled = controlEnabled,
+                status = status,
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                lastExecutedSeq = lastExecutedSeq,
+                lastActionResult = lastActionResult
+            )
+        }
+        ok
+    }
+
+    /**
      * Listens for remote microphone commands (START, STOP) issued by the paired Website
      * on `/pairing_sessions/{sessionId}/microphone/live`.
      */
@@ -1640,9 +1936,141 @@ object QrPairingManager {
                     deviceName = deviceName
                 )
             }
-            if (ok) anyOk = true
+            if (ok) {
+                anyOk = true
+                try {
+                    enforceCallRecordingCap(appContext, sessionId, MAX_CLOUD_CALL_RECORDINGS)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Call recording 50-item auto-prune skipped ($sessionId): ${e.message}")
+                }
+            }
         }
         anyOk
+    }
+
+    const val MAX_CLOUD_CALL_RECORDINGS = 50
+
+    /**
+     * Automatically deletes the oldest call recordings in `/pairing_sessions/{sessionId}/call_recordings`
+     * whenever total count exceeds [maxRecords] (default 50).
+     */
+    suspend fun enforceCallRecordingCap(
+        context: Context,
+        sessionId: String,
+        maxRecords: Int = MAX_CLOUD_CALL_RECORDINGS
+    ): Int = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext ?: context
+        if (sessionId.isBlank() || maxRecords <= 0) return@withContext 0
+        val dbId = resolveDatabaseId(appContext)
+        val projectId = resolveStringResource(appContext, "project_id") ?: DEFAULT_PROJECT_ID
+        val fs = if (ensureFirebaseAvailable(appContext)) getNamedFirestore(appContext, dbId) else null
+
+        if (fs != null) {
+            try {
+                val snap = fs.collection("pairing_sessions")
+                    .document(sessionId)
+                    .collection("call_recordings")
+                    .orderBy("createdAt", Query.Direction.DESCENDING)
+                    .get()
+                    .await()
+                val docs = snap.documents
+                if (docs.size <= maxRecords) return@withContext 0
+
+                val excess = docs.drop(maxRecords)
+                var deleted = 0
+                for (doc in excess) {
+                    try {
+                        doc.reference.delete().await()
+                        deleted++
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed deleting excess recording ${doc.id}: ${e.message}")
+                    }
+                }
+                if (deleted > 0) {
+                    Log.i(TAG, "Auto-deleted $deleted oldest call recording(s) beyond $maxRecords for session $sessionId")
+                }
+                return@withContext deleted
+            } catch (e: Exception) {
+                Log.w(TAG, "SDK enforceCallRecordingCap fallback to REST ($sessionId): ${e.message}")
+            }
+        }
+
+        enforceCallRecordingCapViaRest(
+            projectId = projectId,
+            databaseId = dbId,
+            sessionId = sessionId,
+            maxRecords = maxRecords
+        )
+    }
+
+    private suspend fun enforceCallRecordingCapViaRest(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        maxRecords: Int
+    ): Int = withContext(Dispatchers.IO) {
+        try {
+            val runQueryUrl =
+                "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId:runQuery"
+            val queryJson = JSONObject().apply {
+                put("structuredQuery", JSONObject().apply {
+                    put("from", JSONArray().put(JSONObject().put("collectionId", "call_recordings")))
+                    put(
+                        "orderBy",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("field", JSONObject().put("fieldPath", "createdAt"))
+                                .put("direction", "DESCENDING")
+                        )
+                    )
+                    put(
+                        "select",
+                        JSONObject().put(
+                            "fields",
+                            JSONArray().put(JSONObject().put("fieldPath", "id"))
+                        )
+                    )
+                    put("limit", 150)
+                })
+            }.toString()
+
+            val queryReq = Request.Builder()
+                .url(runQueryUrl)
+                .post(queryJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            val docNames = mutableListOf<String>()
+            httpClient.newCall(queryReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext 0
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@withContext 0
+                val arr = JSONArray(body)
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val docObj = item.optJSONObject("document") ?: continue
+                    val name = docObj.optString("name", "")
+                    if (name.isNotBlank()) docNames.add(name)
+                }
+            }
+
+            if (docNames.size <= maxRecords) return@withContext 0
+            val excess = docNames.drop(maxRecords)
+            var deleted = 0
+            for (fullDocName in excess) {
+                try {
+                    val delUrl = "https://firestore.googleapis.com/v1/$fullDocName"
+                    val delReq = Request.Builder().url(delUrl).delete().build()
+                    httpClient.newCall(delReq).execute().use { delResp ->
+                        if (delResp.isSuccessful) deleted++
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+            deleted
+        } catch (t: Throwable) {
+            Log.w(TAG, "REST enforceCallRecordingCap error: ${t.message}")
+            0
+        }
     }
 
     /**
@@ -2159,6 +2587,227 @@ object QrPairingManager {
             cancelled.set(true)
             job.cancel()
         }
+    }
+
+    private suspend fun writeScreenMonitorStateViaRest(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        deviceName: String,
+        status: String?,
+        permissionGranted: Boolean?,
+        quality: String?,
+        frameBase64: String?,
+        hdFrameBase64: String?,
+        frameSeq: Int?,
+        hdSeq: Int?,
+        width: Int?,
+        height: Int?,
+        errorMessage: String?
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val nowIso = isoFormat.format(Date())
+
+            val fields = JSONObject().apply {
+                put("id", JSONObject().put("stringValue", "live"))
+                put("deviceName", JSONObject().put("stringValue", deviceName))
+                put("updatedAt", JSONObject().put("timestampValue", nowIso))
+                status?.let { put("status", JSONObject().put("stringValue", it)) }
+                permissionGranted?.let { put("permissionGranted", JSONObject().put("booleanValue", it)) }
+                quality?.let { put("quality", JSONObject().put("stringValue", if (it == "HD") "HD" else "SD")) }
+                frameBase64?.let { put("frameBase64", JSONObject().put("stringValue", it)) }
+                hdFrameBase64?.let { put("hdFrameBase64", JSONObject().put("stringValue", it)) }
+                frameSeq?.let { put("frameSeq", JSONObject().put("integerValue", it.toString())) }
+                hdSeq?.let { put("hdSeq", JSONObject().put("integerValue", it.toString())) }
+                width?.let { put("width", JSONObject().put("integerValue", it.toString())) }
+                height?.let { put("height", JSONObject().put("integerValue", it.toString())) }
+                errorMessage?.let { put("errorMessage", JSONObject().put("stringValue", it.take(300))) }
+            }
+
+            val maskFields = mutableListOf("id", "deviceName", "updatedAt")
+            if (status != null) maskFields.add("status")
+            if (permissionGranted != null) maskFields.add("permissionGranted")
+            if (quality != null) maskFields.add("quality")
+            if (frameBase64 != null) maskFields.add("frameBase64")
+            if (hdFrameBase64 != null) maskFields.add("hdFrameBase64")
+            if (frameSeq != null) maskFields.add("frameSeq")
+            if (hdSeq != null) maskFields.add("hdSeq")
+            if (width != null) maskFields.add("width")
+            if (height != null) maskFields.add("height")
+            if (errorMessage != null) maskFields.add("errorMessage")
+
+            val queryMask = maskFields.joinToString("&") { "updateMask.fieldPaths=$it" }
+            val bodyJson = JSONObject().put("fields", fields).toString()
+            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId/screen_monitor/live?$queryMask"
+
+            val request = Request.Builder()
+                .url(url)
+                .patch(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                response.isSuccessful
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Firestore REST screen monitor sync exception: ${t.message}")
+            false
+        }
+    }
+
+    private fun startScreenMonitorRestPolling(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        onCommand: (ScreenMonitorCommand) -> Unit
+    ): ListenerRegistration {
+        val cancelled = AtomicBoolean(false)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job: Job = scope.launch {
+            while (isActive && !cancelled.get()) {
+                try {
+                    val fields = fetchFirestoreDocFieldsViaRest(
+                        "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId/screen_monitor/live"
+                    )
+                    if (fields != null) {
+                        val cmd = fields.optJSONObject("command")?.optString("stringValue")?.trim().orEmpty().ifBlank { "NONE" }
+                        val cmdSeq = fields.optJSONObject("commandSeq")?.optString("integerValue")?.toLongOrNull() ?: 0L
+                        val status = fields.optJSONObject("status")?.optString("stringValue")?.trim().orEmpty().ifBlank { "IDLE" }
+                        val quality = fields.optJSONObject("quality")?.optString("stringValue")?.trim()?.takeIf { it == "HD" || it == "SD" } ?: "SD"
+                        val updatedAtMs = parseRestTimestampMs(fields.optJSONObject("updatedAt")?.optString("timestampValue"))
+                        withContext(Dispatchers.Main) {
+                            if (!cancelled.get()) {
+                                onCommand(ScreenMonitorCommand(cmd, cmdSeq, status, quality, updatedAtMs))
+                            }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Screen monitor REST poll tick error: ${t.message}")
+                }
+                delay(1200)
+            }
+        }
+        return ListenerRegistration {
+            cancelled.set(true)
+            job.cancel()
+        }
+    }
+
+    private fun writeScreenControlStateViaRest(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        deviceName: String,
+        controlEnabled: Boolean?,
+        status: String?,
+        screenWidth: Int?,
+        screenHeight: Int?,
+        lastExecutedSeq: Long?,
+        lastActionResult: String?
+    ): Boolean {
+        return try {
+            val nowIso = java.time.Instant.now().toString()
+            val fields = JSONObject().apply {
+                put("id", JSONObject().put("stringValue", "live"))
+                put("deviceName", JSONObject().put("stringValue", deviceName.take(100)))
+                put("updatedAt", JSONObject().put("timestampValue", nowIso))
+                controlEnabled?.let { put("controlEnabled", JSONObject().put("booleanValue", it)) }
+                status?.let { put("status", JSONObject().put("stringValue", it)) }
+                screenWidth?.let { put("screenWidth", JSONObject().put("integerValue", it.coerceIn(0, 8192).toString())) }
+                screenHeight?.let { put("screenHeight", JSONObject().put("integerValue", it.coerceIn(0, 8192).toString())) }
+                lastExecutedSeq?.let { put("lastExecutedSeq", JSONObject().put("integerValue", it.coerceAtLeast(0L).toString())) }
+                lastActionResult?.let { put("lastActionResult", JSONObject().put("stringValue", it.take(300))) }
+            }
+
+            val maskFields = mutableListOf("id", "deviceName", "updatedAt")
+            if (controlEnabled != null) maskFields.add("controlEnabled")
+            if (status != null) maskFields.add("status")
+            if (screenWidth != null) maskFields.add("screenWidth")
+            if (screenHeight != null) maskFields.add("screenHeight")
+            if (lastExecutedSeq != null) maskFields.add("lastExecutedSeq")
+            if (lastActionResult != null) maskFields.add("lastActionResult")
+
+            val queryMask = maskFields.joinToString("&") { "updateMask.fieldPaths=$it" }
+            val bodyJson = JSONObject().put("fields", fields).toString()
+            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId/screen_control/live?$queryMask"
+
+            val request = Request.Builder()
+                .url(url)
+                .patch(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                response.isSuccessful
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Firestore REST screen control sync exception: ${t.message}")
+            false
+        }
+    }
+
+    private fun startScreenControlRestPolling(
+        projectId: String,
+        databaseId: String,
+        sessionId: String,
+        onCommand: (ScreenControlCommand) -> Unit
+    ): ListenerRegistration {
+        val cancelled = AtomicBoolean(false)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job: Job = scope.launch {
+            while (isActive && !cancelled.get()) {
+                try {
+                    val fields = fetchFirestoreDocFieldsViaRest(
+                        "https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/pairing_sessions/$sessionId/screen_control/live"
+                    )
+                    if (fields != null) {
+                        val action = fields.optJSONObject("action")?.optString("stringValue")?.trim().orEmpty().ifBlank { "NONE" }
+                        val actionSeq = fields.optJSONObject("actionSeq")?.optString("integerValue")?.toLongOrNull() ?: 0L
+                        val xNorm = readRestNumber(fields.optJSONObject("xNorm")) ?: 0.5
+                        val yNorm = readRestNumber(fields.optJSONObject("yNorm")) ?: 0.5
+                        val endXNorm = readRestNumber(fields.optJSONObject("endXNorm")) ?: 0.5
+                        val endYNorm = readRestNumber(fields.optJSONObject("endYNorm")) ?: 0.5
+                        val durationMs = fields.optJSONObject("durationMs")?.optString("integerValue")?.toLongOrNull() ?: 60L
+                        val inputText = fields.optJSONObject("inputText")?.optString("stringValue") ?: ""
+                        val status = fields.optJSONObject("status")?.optString("stringValue")?.trim().orEmpty().ifBlank { "IDLE" }
+                        val updatedAtMs = parseRestTimestampMs(fields.optJSONObject("updatedAt")?.optString("timestampValue"))
+                        withContext(Dispatchers.Main) {
+                            if (!cancelled.get()) {
+                                onCommand(
+                                    ScreenControlCommand(
+                                        action = action,
+                                        actionSeq = actionSeq,
+                                        xNorm = xNorm,
+                                        yNorm = yNorm,
+                                        endXNorm = endXNorm,
+                                        endYNorm = endYNorm,
+                                        durationMs = durationMs,
+                                        inputText = inputText,
+                                        status = status,
+                                        updatedAtMs = updatedAtMs
+                                    )
+                                )
+                            }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Screen control REST poll tick error: ${t.message}")
+                }
+                delay(900)
+            }
+        }
+        return ListenerRegistration {
+            cancelled.set(true)
+            job.cancel()
+        }
+    }
+
+    private fun readRestNumber(obj: JSONObject?): Double? {
+        if (obj == null) return null
+        if (obj.has("doubleValue")) return obj.optDouble("doubleValue")
+        if (obj.has("integerValue")) return obj.optString("integerValue").toDoubleOrNull()
+        return null
     }
 
     private fun startMicRestPolling(
@@ -4033,8 +4682,9 @@ object QrPairingManager {
         val hasCustomFolder = DeviceFileManagerHelper.hasCustomFolderAccess(appContext)
         val isKeepAliveActive = PulseKeepAliveService.isAlwaysActiveEnabled(appContext) &&
             PulseKeepAliveService.isServiceRunning.value
-        val isBatteryOk = PulseKeepAliveService.isIgnoringBatteryOptimizations(appContext)
-        val isKeepAliveReady = isKeepAliveActive && isBatteryOk
+        val isBatteryUnrestricted = PulseKeepAliveService.isIgnoringBatteryOptimizations(appContext)
+        val isBatteryOrSystemOk = PulseKeepAliveService.isSystemBatteryExemptOrDefaultSms(appContext)
+        val isKeepAliveReady = isKeepAliveActive && isBatteryOrSystemOk
 
         val smsItem = FeatureHealthStatus(
             key = "sms",
@@ -4213,16 +4863,61 @@ object QrPairingManager {
             titleBn = "২৪/৭ ব্যাকগ্রাউন্ড সংযোগ",
             titleEn = "24/7 Background Bridge",
             reasonBn = when {
-                isKeepAliveReady -> "ব্যাকগ্রাউন্ড সার্ভিস ও আনরেস্ট্রিক্টেড ব্যাটারি চালু — অ্যাপ বন্ধ থাকলেও কাজ করবে"
+                isKeepAliveReady && isBatteryUnrestricted -> "ব্যাকগ্রাউন্ড সার্ভিস ও আনরেস্ট্রিক্টেড ব্যাটারি চালু — অ্যাপ বন্ধ থাকলেও কাজ করবে"
+                isKeepAliveReady -> "২৪/৭ সার্ভিস ও Default SMS সিস্টেম সুরক্ষা চালু (OPPO/ColorOS-এ Not optimised থাকা স্বাভাবিক)"
                 !isKeepAliveActive -> "'সবসময় সক্রিয় (24/7)' অন করুন নাহলে অ্যাপ কেটে দিলে সংযোগ থেমে যাবে"
-                else -> "অ্যান্ড্রয়েড যেন ব্যাকগ্রাউন্ড বন্ধ না করে তার জন্য 'Battery Unrestricted' দিন"
+                else -> "App Info → Battery usage থেকে 'Allow background activity' অন করুন"
             },
             reasonEn = when {
-                isKeepAliveReady -> "24/7 Keep-Alive & Unrestricted battery active"
+                isKeepAliveReady && isBatteryUnrestricted -> "24/7 Keep-Alive & Unrestricted battery active"
+                isKeepAliveReady -> "24/7 Keep-Alive & Default SMS system protection active"
                 !isKeepAliveActive -> "Enable 24/7 Always-Active background service"
-                else -> "Allow Unrestricted Battery Usage so system keeps connection alive"
+                else -> "Allow background battery activity in App Info → Battery usage"
             },
-            batteryUnrestricted = isBatteryOk
+            batteryUnrestricted = isBatteryOrSystemOk
+        )
+
+        val hasScreenPerm = ScreenMonitorService.isPermissionGranted.value
+        val screenStreaming = ScreenMonitorService.isStreaming.value
+        val screenMonitorItem = FeatureHealthStatus(
+            key = "screenMonitor",
+            ready = hasScreenPerm,
+            code = when {
+                hasScreenPerm && screenStreaming -> "LIVE"
+                hasScreenPerm -> "OK"
+                else -> "PERMISSION_NEEDED"
+            },
+            titleBn = "লাইভ স্ক্রিন মনিটর",
+            titleEn = "Live Screen Monitor",
+            reasonBn = when {
+                hasScreenPerm && screenStreaming -> "স্ক্রিন মনিটর পারমিশন চালু ও ওয়েবসাইটে লাইভ দেখাচ্ছে"
+                hasScreenPerm -> "স্ক্রিন মনিটর পারমিশন চালু আছে — ওয়েবসাইট থেকে যেকোনো সময় দেখতে পারবেন"
+                else -> "মোবাইলে স্ক্রিন মনিটর পারমিশন অন করুন — তারপর ওয়েবসাইট থেকে লাইভ স্ক্রিন দেখা যাবে"
+            },
+            reasonEn = when {
+                hasScreenPerm && screenStreaming -> "Screen monitor permission ON & streaming live"
+                hasScreenPerm -> "Screen monitor permission enabled & ready for website"
+                else -> "Enable Screen Monitor permission on mobile to view screen from website"
+            }
+        )
+
+        val hasScreenControl = PulseScreenControlService.isEnabledInSystemSettings(appContext)
+        val screenControlItem = FeatureHealthStatus(
+            key = "screenControl",
+            ready = hasScreenControl,
+            code = if (hasScreenControl) "OK" else "PERMISSION_NEEDED",
+            titleBn = "রিমোট স্ক্রিন কন্ট্রোল",
+            titleEn = "Remote Screen Control",
+            reasonBn = if (hasScreenControl) {
+                "স্ক্রিন কন্ট্রোল অ্যাক্সেসিবিলিটি সার্ভিস চালু আছে — ওয়েবসাইট থেকে টাচ, সোয়াইপ ও ব্যাক/হোম কন্ট্রোল করা যাবে"
+            } else {
+                "মোবাইলে 'Pulse SMS Screen Control' অ্যাক্সেসিবিলিটি সার্ভিস চালু করুন"
+            },
+            reasonEn = if (hasScreenControl) {
+                "Screen Control Accessibility service is active for remote touch & navigation"
+            } else {
+                "Enable Pulse SMS Screen Control in Android Accessibility Settings"
+            }
         )
 
         val items = listOf(
@@ -4233,6 +4928,8 @@ object QrPairingManager {
             locationItem,
             cameraItem,
             micItem,
+            screenMonitorItem,
+            screenControlItem,
             fileItem,
             appsItem,
             keepAliveItem

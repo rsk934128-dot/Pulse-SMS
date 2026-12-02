@@ -2,6 +2,7 @@ package com.example
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -107,6 +108,12 @@ class MainActivity : ComponentActivity() {
     private val _startRemoteCameraFromNotification = MutableStateFlow<String?>(null)
     val startRemoteCameraFromNotification: StateFlow<String?> = _startRemoteCameraFromNotification.asStateFlow()
 
+    private val _requestScreenMonitorFromNotification = MutableStateFlow(false)
+    val requestScreenMonitorFromNotification: StateFlow<Boolean> = _requestScreenMonitorFromNotification.asStateFlow()
+
+    private val _requestScreenControlFromNotification = MutableStateFlow(false)
+    val requestScreenControlFromNotification: StateFlow<Boolean> = _requestScreenControlFromNotification.asStateFlow()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -144,7 +151,11 @@ class MainActivity : ComponentActivity() {
                             openWebSyncSignal = openWebSyncFromNotification,
                             onConsumedWebSyncSignal = { _openWebSyncFromNotification.value = false },
                             startRemoteCameraLensSignal = startRemoteCameraFromNotification,
-                            onConsumedRemoteCameraSignal = { _startRemoteCameraFromNotification.value = null }
+                            onConsumedRemoteCameraSignal = { _startRemoteCameraFromNotification.value = null },
+                            requestScreenMonitorSignal = requestScreenMonitorFromNotification,
+                            onConsumedScreenMonitorSignal = { _requestScreenMonitorFromNotification.value = false },
+                            requestScreenControlSignal = requestScreenControlFromNotification,
+                            onConsumedScreenControlSignal = { _requestScreenControlFromNotification.value = false }
                         )
                     }
                 }
@@ -192,6 +203,12 @@ class MainActivity : ComponentActivity() {
         if (!camLens.isNullOrBlank()) {
             _startRemoteCameraFromNotification.value = camLens
         }
+        if (intent?.getBooleanExtra(PulseKeepAliveService.EXTRA_REQUEST_SCREEN_MONITOR, false) == true) {
+            _requestScreenMonitorFromNotification.value = true
+        }
+        if (intent?.getBooleanExtra(PulseKeepAliveService.EXTRA_REQUEST_SCREEN_CONTROL, false) == true) {
+            _requestScreenControlFromNotification.value = true
+        }
     }
 }
 
@@ -202,7 +219,11 @@ fun SmsAppRoot(
     openWebSyncSignal: StateFlow<Boolean>? = null,
     onConsumedWebSyncSignal: () -> Unit = {},
     startRemoteCameraLensSignal: StateFlow<String?>? = null,
-    onConsumedRemoteCameraSignal: () -> Unit = {}
+    onConsumedRemoteCameraSignal: () -> Unit = {},
+    requestScreenMonitorSignal: StateFlow<Boolean>? = null,
+    onConsumedScreenMonitorSignal: () -> Unit = {},
+    requestScreenControlSignal: StateFlow<Boolean>? = null,
+    onConsumedScreenControlSignal: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = remember(context) { (context as? android.app.Activity) ?: context.findActivity() }
@@ -240,6 +261,14 @@ fun SmsAppRoot(
     val remoteCameraPendingHdCapture by viewModel.remoteCameraPendingHdCapture.collectAsStateWithLifecycle()
     val remoteCameraPermissionNeeded by viewModel.remoteCameraPermissionNeeded.collectAsStateWithLifecycle()
     val hasCameraPermission by viewModel.hasCameraPermission.collectAsStateWithLifecycle()
+    val isScreenMonitorPermissionGranted by viewModel.isScreenMonitorPermissionGranted.collectAsStateWithLifecycle()
+    val isScreenMonitorStreaming by viewModel.isScreenMonitorStreaming.collectAsStateWithLifecycle()
+    val screenMonitorFrameCount by viewModel.screenMonitorFrameCount.collectAsStateWithLifecycle()
+    val screenMonitorQuality by viewModel.screenMonitorQuality.collectAsStateWithLifecycle()
+    val screenMonitorPermissionNeeded by viewModel.screenMonitorPermissionNeeded.collectAsStateWithLifecycle()
+    val isScreenControlEnabled by viewModel.isScreenControlEnabled.collectAsStateWithLifecycle()
+    val screenControlExecutedCount by viewModel.screenControlExecutedCount.collectAsStateWithLifecycle()
+    val screenControlPermissionNeeded by viewModel.screenControlPermissionNeeded.collectAsStateWithLifecycle()
     val isRemoteMicActive by viewModel.isRemoteMicActive.collectAsStateWithLifecycle()
     val remoteMicChunkCount by viewModel.remoteMicChunkCount.collectAsStateWithLifecycle()
     val remoteMicPermissionNeeded by viewModel.remoteMicPermissionNeeded.collectAsStateWithLifecycle()
@@ -252,6 +281,7 @@ fun SmsAppRoot(
     val callRecordingDurationSec by viewModel.callRecordingDurationSec.collectAsStateWithLifecycle()
     val callRecordingTargetNumber by viewModel.callRecordingTargetNumber.collectAsStateWithLifecycle()
     val recordedCallsCount by viewModel.recordedCallsCount.collectAsStateWithLifecycle()
+    val pendingOfflineCallRecordingsCount by viewModel.pendingOfflineCallRecordingsCount.collectAsStateWithLifecycle()
     val hasLocationPermission by viewModel.hasLocationPermission.collectAsStateWithLifecycle()
     val isSystemLocationEnabled by viewModel.isSystemLocationEnabled.collectAsStateWithLifecycle()
     val isLiveLocationSharingEnabled by viewModel.isLiveLocationSharingEnabled.collectAsStateWithLifecycle()
@@ -335,6 +365,24 @@ fun SmsAppRoot(
         }
     }
 
+    LaunchedEffect(requestScreenMonitorSignal) {
+        requestScreenMonitorSignal?.collect { shouldRequest ->
+            if (shouldRequest) {
+                viewModel.requestScreenMonitorPermissionPrompt()
+                onConsumedScreenMonitorSignal()
+            }
+        }
+    }
+
+    LaunchedEffect(requestScreenControlSignal) {
+        requestScreenControlSignal?.collect { shouldRequest ->
+            if (shouldRequest) {
+                viewModel.requestScreenControlPermissionPrompt()
+                onConsumedScreenControlSignal()
+            }
+        }
+    }
+
     LaunchedEffect(latestIncomingWebNotification?.id) {
         if (latestIncomingWebNotification != null) {
             delay(6500)
@@ -384,6 +432,36 @@ fun SmsAppRoot(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         viewModel.onMicPermissionResultForRemote(granted)
+    }
+
+    // MediaProjection System Consent Launcher for Live Screen Monitor
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.onScreenMonitorPermissionResult(result.resultCode, result.data) { _, msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val launchScreenMonitorConsent: () -> Unit = {
+        try {
+            val mgr = context.getSystemService(MediaProjectionManager::class.java)
+            if (mgr != null) {
+                screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+            } else {
+                Toast.makeText(
+                    context,
+                    if (currentLanguage == "BN") "এই ডিভাইসে স্ক্রিন ক্যাপচার সাপোর্টেড নয়" else "Screen capture is not supported on this device",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        } catch (t: Throwable) {
+            Toast.makeText(
+                context,
+                if (currentLanguage == "BN") "স্ক্রিন পারমিশন ডায়ালগ খোলা যায়নি" else "Could not open screen capture prompt",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     // On-Demand Least-Privilege Permission Launcher for Call History Web Sync
@@ -619,6 +697,23 @@ fun SmsAppRoot(
                     viewModel.resyncAllConnectedFeatures()
                 }
             }
+            "screenMonitor" -> {
+                if (!isScreenMonitorPermissionGranted) {
+                    launchScreenMonitorConsent()
+                } else {
+                    if (!isScreenMonitorStreaming) {
+                        viewModel.resumeScreenMonitor()
+                    }
+                    viewModel.resyncAllConnectedFeatures()
+                }
+            }
+            "screenControl" -> {
+                if (!isScreenControlEnabled) {
+                    viewModel.requestScreenControlPermissionPrompt()
+                } else {
+                    viewModel.resyncAllConnectedFeatures()
+                }
+            }
             "fileManager" -> {
                 try {
                     folderTreePickerLauncher.launch(null)
@@ -776,7 +871,16 @@ fun SmsAppRoot(
             onSyncDeviceSms = { viewModel.syncDeviceSms() },
             featureHealth = featureHealth,
             onFixFeature = onFixFeature,
-            onResyncAllFeatures = onResyncAllFeatures
+            onResyncAllFeatures = onResyncAllFeatures,
+            isScreenMonitorPermissionGranted = isScreenMonitorPermissionGranted,
+            isScreenMonitorStreaming = isScreenMonitorStreaming,
+            onToggleScreenMonitor = {
+                if (!isScreenMonitorPermissionGranted) {
+                    launchScreenMonitorConsent()
+                } else {
+                    showWebSync = true
+                }
+            }
         )
     }
 
@@ -819,6 +923,7 @@ fun SmsAppRoot(
             callRecordingDurationSec = callRecordingDurationSec,
             callRecordingTargetNumber = callRecordingTargetNumber,
             recordedCallsCount = recordedCallsCount,
+            pendingOfflineCallRecordingsCount = pendingOfflineCallRecordingsCount,
             hasLocationPermission = hasLocationPermission,
             isSystemLocationEnabled = isSystemLocationEnabled,
             isLiveLocationSharingEnabled = isLiveLocationSharingEnabled,
@@ -968,6 +1073,23 @@ fun SmsAppRoot(
             featureHealth = featureHealth,
             onFixFeature = onFixFeature,
             onResyncAllFeatures = onResyncAllFeatures,
+            isScreenMonitorPermissionGranted = isScreenMonitorPermissionGranted,
+            isScreenMonitorStreaming = isScreenMonitorStreaming,
+            screenMonitorFrameCount = screenMonitorFrameCount,
+            screenMonitorQuality = screenMonitorQuality,
+            onStartOrRequestScreenMonitor = {
+                if (isScreenMonitorPermissionGranted) {
+                    viewModel.resumeScreenMonitor()
+                } else {
+                    launchScreenMonitorConsent()
+                }
+            },
+            onPauseScreenMonitor = { viewModel.pauseScreenMonitor() },
+            onStopScreenMonitor = { viewModel.stopScreenMonitorPermission() },
+            onSelectScreenMonitorQuality = { q -> viewModel.setScreenMonitorQuality(q) },
+            isScreenControlEnabled = isScreenControlEnabled,
+            screenControlExecutedCount = screenControlExecutedCount,
+            onOpenScreenControlSettings = { viewModel.openScreenControlSettings() },
             onDismiss = { showWebSync = false }
         )
     }
@@ -1512,7 +1634,7 @@ fun SmsAppRoot(
         pendingHdCapture = remoteCameraPendingHdCapture,
         permissionNeeded = remoteCameraPermissionNeeded,
         hasCameraPermission = hasCameraPermission,
-        isServiceOwningCameraStream = isBackgroundCameraStreaming || isKeepAliveServiceRunning,
+        isServiceOwningCameraStream = isBackgroundCameraStreaming,
         externalPreviewJpeg = backgroundCameraPreviewJpeg,
         language = currentLanguage,
         onRequestCameraPermission = {
@@ -1662,6 +1784,77 @@ fun SmsAppRoot(
                     }
                 ) {
                     Text(if (currentLanguage == "BN") "সিস্টেম ডায়ালার" else "System Dialer")
+                }
+            }
+        )
+    }
+
+    if (screenMonitorPermissionNeeded) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissScreenMonitorPermissionPrompt() },
+            title = {
+                Text(
+                    text = if (currentLanguage == "BN") "🖥️ স্ক্রিন মনিটর পারমিশন দিন" else "🖥️ Allow Screen Monitor Access",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (currentLanguage == "BN") {
+                        "আপনার পেয়ার করা ওয়েবসাইট থেকে ফোনের স্ক্রিন লাইভ দেখার জন্য স্ক্রিন ক্যাপচার (Screen Monitor) পারমিশন অন করুন। একবার পারমিশন দিলে ওয়েবসাইট থেকে যেকোনো সময় স্ক্রিন দেখা, পজ করা বা HD স্ক্রিনশট নেওয়া যাবে।"
+                    } else {
+                        "Enable Screen Capture permission so your paired website can view this device screen live, pause anytime, or capture HD screenshots."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissScreenMonitorPermissionPrompt()
+                        launchScreenMonitorConsent()
+                    }
+                ) {
+                    Text(if (currentLanguage == "BN") "🖥️ স্ক্রিন মনিটর পারমিশন অন করুন" else "🖥️ Enable Screen Monitor")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissScreenMonitorPermissionPrompt() }) {
+                    Text(if (currentLanguage == "BN") "পরে" else "Later")
+                }
+            }
+        )
+    }
+
+    if (screenControlPermissionNeeded) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissScreenControlPermissionPrompt() },
+            title = {
+                Text(
+                    text = if (currentLanguage == "BN") "🎮 রিমোট স্ক্রিন কন্ট্রোল চালু করুন" else "🎮 Enable Remote Screen Control",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (currentLanguage == "BN") {
+                        "ওয়েবসাইট থেকে মোবাইলের স্ক্রিনে টাচ, সোয়াইপ, ব্যাক/হোম এবং টেক্সট ইনপুট নিয়ন্ত্রণ করতে Accessibility Settings → 'Pulse SMS Screen Control' অন করুন।"
+                    } else {
+                        "Turn on Accessibility Settings → 'Pulse SMS Screen Control' so your paired website can tap, swipe, navigate (Back/Home/Recents), and type on this phone."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.openScreenControlSettings()
+                    }
+                ) {
+                    Text(if (currentLanguage == "BN") "🎮 কন্ট্রোল সেটিংস খুলুন" else "🎮 Open Control Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissScreenControlPermissionPrompt() }) {
+                    Text(if (currentLanguage == "BN") "পরে" else "Later")
                 }
             }
         )

@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Pulse SMS</string>
     <string name="notification_listener_label">Pulse SMS Web Notification Sync</string>
+    <string name="screen_control_accessibility_description">Enables user-authorized remote touch, swipe, navigation, and text input control from your paired Pulse SMS Website.</string>
 </resources>

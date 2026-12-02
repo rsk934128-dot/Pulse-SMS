@@ -20,15 +20,22 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.NoiseSuppressor
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
 import android.util.Size
+import android.widget.Toast
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
@@ -93,6 +100,8 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         var sessionNotificationsListener: ListenerRegistration? = null,
         var remoteMicListener: ListenerRegistration? = null,
         var remoteCameraListener: ListenerRegistration? = null,
+        var screenMonitorListener: ListenerRegistration? = null,
+        var screenControlListener: ListenerRegistration? = null,
         var remoteCallRecorderListener: ListenerRegistration? = null,
         var callLogSyncRequestListener: ListenerRegistration? = null,
         var dialRequestListener: ListenerRegistration? = null,
@@ -104,6 +113,8 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         var lastHandledHealthRefreshSeq: Long = 0L,
         var lastProcessedMicCommandSeq: Long = -1L,
         var lastProcessedCameraCommandSeq: Long = -1L,
+        var lastProcessedScreenCommandSeq: Long = -1L,
+        var lastProcessedScreenControlSeq: Long = -1L,
         var lastProcessedCallRecorderCommandSeq: Long = -1L,
         var lastProcessedFileManagerSeq: Long = -1L,
         var lastProcessedFileTransferSeq: Long = -1L,
@@ -115,6 +126,8 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             try { sessionNotificationsListener?.remove() } catch (_: Throwable) {}
             try { remoteMicListener?.remove() } catch (_: Throwable) {}
             try { remoteCameraListener?.remove() } catch (_: Throwable) {}
+            try { screenMonitorListener?.remove() } catch (_: Throwable) {}
+            try { screenControlListener?.remove() } catch (_: Throwable) {}
             try { remoteCallRecorderListener?.remove() } catch (_: Throwable) {}
             try { callLogSyncRequestListener?.remove() } catch (_: Throwable) {}
             try { dialRequestListener?.remove() } catch (_: Throwable) {}
@@ -134,6 +147,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
     private var callLogObserver: ContentObserver? = null
     private var presenceHeartbeatJob: Job? = null
     private var ownLocationRequestListener: ListenerRegistration? = null
+    private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
 
     private var micStreamJob: Job? = null
     private var micWakeLock: PowerManager.WakeLock? = null
@@ -161,7 +175,9 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         repository = SmsRepository(applicationContext)
         SmsNotificationManager.createNotificationChannel(applicationContext)
         ensureKeepAliveChannel()
+        CallRecorderManager.refreshPendingOfflineCount(applicationContext)
         registerPairingWatcher()
+        registerNetworkRestoreFlush()
         scheduleWatchdogAlarm(applicationContext)
         startDevicePresenceHeartbeat()
         attachLocationRequestWatcher()
@@ -236,6 +252,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         presenceHeartbeatJob = null
         try { ownLocationRequestListener?.remove() } catch (_: Throwable) {}
         ownLocationRequestListener = null
+        unregisterNetworkRestoreFlush()
         stopBackgroundMicInternal(publishStopped = false)
         stopBackgroundCameraInternal(publishStopped = false)
         try {
@@ -248,6 +265,42 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         }
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun registerNetworkRestoreFlush() {
+        try {
+            val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    serviceScope.launch(Dispatchers.IO) {
+                        try {
+                            delay(1200L)
+                            val flushed = CallRecorderManager.flushPendingOfflineRecordings(applicationContext)
+                            if (flushed > 0) {
+                                repository?.emitSyncLog("CALL_RECORDING", "🌐 অনলাইনে আসায় $flushed টি অফলাইন কল রেকর্ড ওয়েবসাইটে পাঠানো হয়েছে")
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                }
+            }
+            connectivityCallback = cb
+            cm.registerNetworkCallback(req, cb)
+        } catch (t: Throwable) {
+            Log.w(TAG, "registerNetworkRestoreFlush skipped: ${t.message}")
+        }
+    }
+
+    private fun unregisterNetworkRestoreFlush() {
+        val cb = connectivityCallback ?: return
+        connectivityCallback = null
+        try {
+            val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.unregisterNetworkCallback(cb)
+        } catch (_: Throwable) {}
     }
 
     private fun attachLocationRequestWatcher() {
@@ -272,6 +325,10 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         presenceHeartbeatJob = serviceScope.launch(Dispatchers.IO) {
             while (isActive) {
                 try {
+                    val flushed = CallRecorderManager.flushPendingOfflineRecordings(applicationContext)
+                    if (flushed > 0) {
+                        repository?.emitSyncLog("CALL_RECORDING", "🌐 অফলাইনে থাকা $flushed টি কল রেকর্ড ওয়েবসাইটে সিঙ্ক হয়েছে")
+                    }
                     val primary = QrPairingManager.getActiveSessionId(applicationContext)
                     QrPairingManager.registerDevicePresence(
                         context = applicationContext,
@@ -321,7 +378,15 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
 
     private fun refreshAllSessionListeners() {
         val primary = QrPairingManager.getActiveSessionId(applicationContext)
-        val desiredSessions = QrPairingManager.getAllTargetSessionIds(applicationContext)
+        val baseTargets = QrPairingManager.getAllTargetSessionIds(applicationContext)
+        val deviceFallbackSession = "pulse_pair_${QrPairingManager.getOrCreateDeviceId(applicationContext)}".take(128)
+        val desiredSessions = if (baseTargets.isNotEmpty() && deviceFallbackSession !in baseTargets) {
+            baseTargets + deviceFallbackSession
+        } else if (baseTargets.isEmpty()) {
+            listOf(deviceFallbackSession)
+        } else {
+            baseTargets
+        }
         currentBoundSessionId = primary ?: desiredSessions.firstOrNull()
 
         val desiredSet = desiredSessions.toSet()
@@ -570,7 +635,16 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
                     activeCameraSessionId = sessionId
                     val lens = if (remoteCmd.command == "START_FRONT") "FRONT" else "BACK"
                     if (ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        startBackgroundCameraInternal(lens)
+                        serviceScope.launch(Dispatchers.IO) {
+                            QrPairingManager.publishRemoteCameraState(
+                                context = applicationContext,
+                                sessionId = sessionId,
+                                status = "STARTING",
+                                lens = lens,
+                                errorMessage = "ফোন রিকোয়েস্ট পেয়েছে — ক্যামেরা চালু হচ্ছে..."
+                            )
+                        }
+                        startBackgroundCameraInternal(lens, sessionId)
                     } else {
                         _isBackgroundCameraStreaming.value = false
                         serviceScope.launch {
@@ -592,9 +666,171 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
                         }
                     }
                 }
-                "STOP" -> stopBackgroundCameraInternal(publishStopped = true)
-                "TOGGLE_TORCH" -> toggleBackgroundTorchInternal()
-                "CAPTURE_HD" -> triggerBackgroundHdCaptureInternal()
+                "STOP" -> {
+                    activeCameraSessionId = sessionId
+                    stopBackgroundCameraInternal(publishStopped = true)
+                }
+                "TOGGLE_TORCH" -> {
+                    activeCameraSessionId = sessionId
+                    toggleBackgroundTorchInternal()
+                }
+                "CAPTURE_HD" -> {
+                    activeCameraSessionId = sessionId
+                    triggerBackgroundHdCaptureInternal()
+                }
+            }
+        }
+
+        // 6B. Remote Screen Monitor Commands (START, PAUSE, STOP, CAPTURE_HD, SET_QUALITY)
+        bundle.screenMonitorListener = QrPairingManager.listenToScreenMonitorCommands(
+            context = applicationContext,
+            sessionId = sessionId
+        ) { remoteCmd ->
+            val seq = remoteCmd.commandSeq
+            val isFirstSeen = bundle.lastProcessedScreenCommandSeq < 0L
+            if (!isFirstSeen && seq <= bundle.lastProcessedScreenCommandSeq) return@listenToScreenMonitorCommands
+            if (isFirstSeen) {
+                bundle.lastProcessedScreenCommandSeq = seq
+                val withinWindow = remoteCmd.updatedAtMs == 0L ||
+                    kotlin.math.abs(System.currentTimeMillis() - remoteCmd.updatedAtMs) <= 300_000L
+                val isFreshStart = (remoteCmd.command == "START" || remoteCmd.command == "CAPTURE_HD") &&
+                    remoteCmd.status == "STARTING" && withinWindow
+                if (!isFreshStart) return@listenToScreenMonitorCommands
+            } else {
+                bundle.lastProcessedScreenCommandSeq = seq
+            }
+
+            if (remoteCmd.quality == "SD" || remoteCmd.quality == "HD") {
+                ScreenMonitorService.setQuality(remoteCmd.quality, sessionId)
+            }
+
+            when (remoteCmd.command) {
+                "START" -> {
+                    if (ScreenMonitorService.isPermissionGranted.value) {
+                        serviceScope.launch(Dispatchers.IO) {
+                            QrPairingManager.publishScreenMonitorState(
+                                context = applicationContext,
+                                sessionId = sessionId,
+                                status = "ACTIVE",
+                                permissionGranted = true,
+                                quality = remoteCmd.quality,
+                                errorMessage = ""
+                            )
+                        }
+                        ScreenMonitorService.resumeStreaming(sessionId)
+                    } else {
+                        serviceScope.launch(Dispatchers.IO) {
+                            QrPairingManager.publishScreenMonitorState(
+                                context = applicationContext,
+                                sessionId = sessionId,
+                                status = "PERMISSION_NEEDED",
+                                permissionGranted = false,
+                                errorMessage = "মোবাইলে 'স্ক্রিন মনিটর পারমিশন' অন করুন"
+                            )
+                        }
+                        if (isUiForeground) {
+                            _foregroundScreenMonitorPermissionRequest.value = "$sessionId|${System.currentTimeMillis()}"
+                        } else {
+                            showWakeActionNotification(
+                                title = "🖥️ ওয়েবসাইট থেকে স্ক্রিন মনিটর রিকোয়েস্ট",
+                                body = "স্ক্রিন শেয়ার পারমিশন অন করতে এখানে ট্যাপ করুন।",
+                                requestScreenMonitor = true
+                            )
+                        }
+                    }
+                }
+                "PAUSE" -> {
+                    if (ScreenMonitorService.isPermissionGranted.value) {
+                        ScreenMonitorService.pauseStreaming(sessionId)
+                    }
+                }
+                "STOP" -> {
+                    ScreenMonitorService.stopCompletely(applicationContext, sessionId)
+                }
+                "CAPTURE_HD" -> {
+                    if (ScreenMonitorService.isPermissionGranted.value) {
+                        ScreenMonitorService.captureHdSnapshot(sessionId)
+                    } else {
+                        serviceScope.launch(Dispatchers.IO) {
+                            QrPairingManager.publishScreenMonitorState(
+                                context = applicationContext,
+                                sessionId = sessionId,
+                                status = "PERMISSION_NEEDED",
+                                permissionGranted = false,
+                                errorMessage = "স্ক্রিনশট নিতে আগে মোবাইলে স্ক্রিন মনিটর পারমিশন অন করুন"
+                            )
+                        }
+                        if (isUiForeground) {
+                            _foregroundScreenMonitorPermissionRequest.value = "$sessionId|${System.currentTimeMillis()}"
+                        }
+                    }
+                }
+                "SET_QUALITY" -> {
+                    ScreenMonitorService.setQuality(remoteCmd.quality, sessionId)
+                }
+            }
+        }
+
+        // 6C. Remote Screen Control Commands (TAP, LONG_PRESS, SWIPE, BACK, HOME, RECENTS, INPUT_TEXT, etc.)
+        bundle.screenControlListener = QrPairingManager.listenToScreenControlCommands(
+            context = applicationContext,
+            sessionId = sessionId
+        ) { ctrlCmd ->
+            val seq = ctrlCmd.actionSeq
+            val isFirstSeen = bundle.lastProcessedScreenControlSeq < 0L
+            if (!isFirstSeen && seq <= bundle.lastProcessedScreenControlSeq) return@listenToScreenControlCommands
+            if (isFirstSeen) {
+                bundle.lastProcessedScreenControlSeq = seq
+                val withinWindow = ctrlCmd.updatedAtMs == 0L ||
+                    kotlin.math.abs(System.currentTimeMillis() - ctrlCmd.updatedAtMs) <= 60_000L
+                val isFresh = ctrlCmd.action != "NONE" &&
+                    (ctrlCmd.status == "EXECUTING" || ctrlCmd.action == "PING_STATUS") &&
+                    withinWindow
+                if (!isFresh) return@listenToScreenControlCommands
+            } else {
+                bundle.lastProcessedScreenControlSeq = seq
+            }
+
+            if (ctrlCmd.action == "NONE") return@listenToScreenControlCommands
+
+            val executed = PulseScreenControlService.executeRemoteAction(ctrlCmd) { ok, w, h, resultMsg ->
+                serviceScope.launch(Dispatchers.IO) {
+                    QrPairingManager.publishScreenControlState(
+                        context = applicationContext,
+                        sessionId = sessionId,
+                        controlEnabled = true,
+                        status = if (ok) "OK" else "ERROR",
+                        screenWidth = w,
+                        screenHeight = h,
+                        lastExecutedSeq = seq,
+                        lastActionResult = resultMsg
+                    )
+                }
+            }
+
+            if (!executed) {
+                val enabledInSettings = PulseScreenControlService.isEnabledInSystemSettings(applicationContext)
+                serviceScope.launch(Dispatchers.IO) {
+                    QrPairingManager.publishScreenControlState(
+                        context = applicationContext,
+                        sessionId = sessionId,
+                        controlEnabled = enabledInSettings,
+                        status = "PERMISSION_NEEDED",
+                        lastExecutedSeq = seq,
+                        lastActionResult = "মোবাইলে 'Pulse SMS Screen Control' অ্যাক্সেসিবিলিটি সার্ভিস চালু করুন"
+                    )
+                }
+                if (ctrlCmd.action != "PING_STATUS" && !enabledInSettings) {
+                    if (isUiForeground) {
+                        _foregroundScreenControlPermissionRequest.value = "$sessionId|${System.currentTimeMillis()}"
+                    } else {
+                        showWakeActionNotification(
+                            title = "🎮 ওয়েবসাইট থেকে স্ক্রিন কন্ট্রোল রিকোয়েস্ট",
+                            body = "টাচ ও ব্যাক/হোম কন্ট্রোল চালু করতে এখানে ট্যাপ করুন।",
+                            requestScreenControl = true
+                        )
+                    }
+                }
             }
         }
 
@@ -914,14 +1150,29 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         }
     }
 
-    private fun startBackgroundCameraInternal(targetLens: String) {
+    private fun startBackgroundCameraInternal(targetLens: String, explicitSessionId: String? = null) {
         if (ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             return
         }
-        val alreadyRunningSameLens = _isBackgroundCameraStreaming.value &&
+        val targetSid = explicitSessionId?.takeIf { it.isNotBlank() } ?: activeCameraSessionId ?: currentBoundSessionId
+        if (!explicitSessionId.isNullOrBlank()) {
+            activeCameraSessionId = explicitSessionId
+        }
+        val alreadyRunningWithFrames = _isBackgroundCameraStreaming.value &&
             _backgroundCameraLens.value == targetLens &&
-            boundCamera != null
-        if (alreadyRunningSameLens) {
+            boundCamera != null &&
+            _backgroundCameraFrameCount.value > 0
+        if (alreadyRunningWithFrames) {
+            serviceScope.launch {
+                QrPairingManager.publishRemoteCameraState(
+                    context = applicationContext,
+                    sessionId = targetSid,
+                    status = "ACTIVE",
+                    lens = targetLens,
+                    torchOn = _backgroundCameraTorchOn.value,
+                    errorMessage = ""
+                )
+            }
             return
         }
 
@@ -935,7 +1186,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         // Promote FGS notification + camera type while running
         startForegroundSafe(
             buildKeepAliveNotification(
-                sessionId = currentBoundSessionId,
+                sessionId = targetSid,
                 micActive = _isBackgroundMicStreaming.value,
                 cameraActive = true
             ),
@@ -952,7 +1203,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         serviceScope.launch {
             QrPairingManager.publishRemoteCameraState(
                 context = applicationContext,
-                sessionId = activeCameraSessionId ?: currentBoundSessionId,
+                sessionId = targetSid,
                 status = "ACTIVE",
                 lens = targetLens,
                 torchOn = _backgroundCameraTorchOn.value,
@@ -1065,37 +1316,45 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
     private fun startCameraFrameWatchdog(targetLens: String) {
         cameraWatchdogJob?.cancel()
         cameraWatchdogJob = serviceScope.launch {
-            delay(4500L)
-            if (_isBackgroundCameraStreaming.value && _backgroundCameraFrameCount.value == 0 && !isUiForeground) {
-                Log.w(TAG, "Background camera produced 0 frames after 4.5s; posting tap-to-open fallback notification")
-                showWakeActionNotification(
-                    title = "📷 ক্যামেরা খুলতে ট্যাপ করুন",
-                    body = "ব্যাকগ্রাউন্ডে ক্যামেরা শুরু হতে সময় নিচ্ছে — এখানে ট্যাপ করে ওপেন করুন।",
-                    cameraLensToStart = targetLens
-                )
+            delay(4800L)
+            if (_isBackgroundCameraStreaming.value && _backgroundCameraFrameCount.value == 0) {
+                if (isUiForeground) {
+                    Log.w(TAG, "Background camera produced 0 frames while UI is foreground; switching to foreground CameraX")
+                    stopBackgroundCameraInternal(publishStopped = false)
+                    _foregroundCameraFallbackRequest.value = "$targetLens|${System.currentTimeMillis()}"
+                } else {
+                    Log.w(TAG, "Background camera produced 0 frames after 4.8s; notifying website + user")
+                    handleBackgroundCameraBlocked(
+                        targetLens = targetLens,
+                        reason = "অ্যাপ ব্যাকগ্রাউন্ডে থাকায় ফোন সিস্টেম ক্যামেরা ব্লক করেছে — ফোনের নোটিফিকেশন ট্যাপ করে বা অ্যাপ খুলে ক্যামেরা চালু করুন"
+                    )
+                }
             }
         }
     }
 
     private fun handleBackgroundCameraBlocked(targetLens: String, reason: String) {
+        val targetSid = activeCameraSessionId ?: currentBoundSessionId
         stopBackgroundCameraInternal(publishStopped = false)
+        if (isUiForeground) {
+            _foregroundCameraFallbackRequest.value = "$targetLens|${System.currentTimeMillis()}"
+            return
+        }
         serviceScope.launch {
             QrPairingManager.publishRemoteCameraState(
                 context = applicationContext,
-                sessionId = currentBoundSessionId,
+                sessionId = targetSid,
                 status = "ERROR",
                 lens = targetLens,
                 torchOn = false,
                 errorMessage = reason
             )
         }
-        if (!isUiForeground) {
-            showWakeActionNotification(
-                title = "📷 ক্যামেরা খুলতে এখানে ট্যাপ করুন",
-                body = reason,
-                cameraLensToStart = targetLens
-            )
-        }
+        showWakeActionNotification(
+            title = "📷 ক্যামেরা খুলতে এখানে ট্যাপ করুন",
+            body = reason,
+            cameraLensToStart = targetLens
+        )
     }
 
     private fun processCameraFrameForBackgroundStream(
@@ -1152,9 +1411,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             finalBitmap.recycle()
 
             val jpegBytes = baos.toByteArray()
-            if (isUiForeground) {
-                _backgroundCameraPreviewJpeg.value = jpegBytes
-            } else if (_backgroundCameraPreviewJpeg.value != null) {
+            if (_backgroundCameraPreviewJpeg.value != null) {
                 _backgroundCameraPreviewJpeg.value = null
             }
 
@@ -1517,7 +1774,9 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         title: String,
         body: String,
         openWebSync: Boolean = false,
-        cameraLensToStart: String? = null
+        cameraLensToStart: String? = null,
+        requestScreenMonitor: Boolean = false,
+        requestScreenControl: Boolean = false
     ) {
         try {
             if (!SmsNotificationManager.hasPostNotificationsPermission(applicationContext)) return
@@ -1526,6 +1785,8 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 if (openWebSync) putExtra(SmsNotificationManager.EXTRA_OPEN_WEB_SYNC, true)
                 if (!cameraLensToStart.isNullOrBlank()) putExtra(EXTRA_START_REMOTE_CAMERA_LENS, cameraLensToStart)
+                if (requestScreenMonitor) putExtra(EXTRA_REQUEST_SCREEN_MONITOR, true)
+                if (requestScreenControl) putExtra(EXTRA_REQUEST_SCREEN_CONTROL, true)
             }
             val pi = PendingIntent.getActivity(
                 this,
@@ -1729,6 +1990,8 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         const val ACTION_CAPTURE_HD_BG_CAMERA = "com.example.action.CAPTURE_HD_BG_CAMERA"
         const val EXTRA_FROM_BOOT = "extra_from_boot"
         const val EXTRA_START_REMOTE_CAMERA_LENS = "extra_start_remote_camera_lens"
+        const val EXTRA_REQUEST_SCREEN_MONITOR = "extra_request_screen_monitor"
+        const val EXTRA_REQUEST_SCREEN_CONTROL = "extra_request_screen_control"
         const val EXTRA_CAMERA_LENS = "extra_camera_lens"
 
         @Volatile
@@ -1797,6 +2060,27 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             } catch (_: Throwable) {}
         }
 
+        private val _foregroundCameraFallbackRequest = MutableStateFlow<String?>(null)
+        val foregroundCameraFallbackRequest: StateFlow<String?> = _foregroundCameraFallbackRequest.asStateFlow()
+
+        fun consumeForegroundCameraFallback() {
+            _foregroundCameraFallbackRequest.value = null
+        }
+
+        private val _foregroundScreenMonitorPermissionRequest = MutableStateFlow<String?>(null)
+        val foregroundScreenMonitorPermissionRequest: StateFlow<String?> = _foregroundScreenMonitorPermissionRequest.asStateFlow()
+
+        fun consumeForegroundScreenMonitorPermissionRequest() {
+            _foregroundScreenMonitorPermissionRequest.value = null
+        }
+
+        private val _foregroundScreenControlPermissionRequest = MutableStateFlow<String?>(null)
+        val foregroundScreenControlPermissionRequest: StateFlow<String?> = _foregroundScreenControlPermissionRequest.asStateFlow()
+
+        fun consumeForegroundScreenControlPermissionRequest() {
+            _foregroundScreenControlPermissionRequest.value = null
+        }
+
         fun isIgnoringBatteryOptimizations(context: Context): Boolean {
             return try {
                 val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -1806,22 +2090,44 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             }
         }
 
+        fun isSystemBatteryExemptOrDefaultSms(context: Context): Boolean {
+            val appContext = context.applicationContext ?: context
+            return isIgnoringBatteryOptimizations(appContext) ||
+                try { SmsRepository(appContext).isDefaultSmsApp() } catch (_: Throwable) { false }
+        }
+
         fun openBatteryOptimizationSettings(context: Context) {
             val appContext = context.applicationContext ?: context
+            val alreadyIgnoring = isIgnoringBatteryOptimizations(appContext)
+            val toastMsg = if (alreadyIgnoring) {
+                "✅ ব্যাটারি অপ্টিমাইজেশন ইতিমধ্যেই বন্ধ (Not optimised) — চাইলে App Info → Battery usage দেখুন"
+            } else {
+                "App Info → Battery usage থেকে 'Allow background activity' চালু করুন (OPPO/ColorOS-এ 'Not optimised' থাকলে স্বাভাবিক)"
+            }
+            try {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        Toast.makeText(appContext, toastMsg, Toast.LENGTH_LONG).show()
+                    } catch (_: Throwable) {}
+                }
+            } catch (_: Throwable) {}
+
+            // Open App Info directly first: on OPPO ColorOS / Realme / Xiaomi, ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+            // shows a greyed-out "Battery optimisation not available" row for Default SMS apps, whereas App Info → Battery usage works.
+            try {
+                val appInfoIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", appContext.packageName, null)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(appInfoIntent)
+                return
+            } catch (_: Throwable) {}
+
             try {
                 val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 appContext.startActivity(intent)
-                return
-            } catch (_: Throwable) {}
-
-            try {
-                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.fromParts("package", appContext.packageName, null)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                appContext.startActivity(fallback)
             } catch (_: Throwable) {}
         }
 
@@ -1879,8 +2185,16 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             } catch (_: Throwable) {}
         }
 
-        fun startBackgroundCamera(context: Context, lens: String = "BACK"): Boolean {
+        fun startBackgroundCamera(context: Context, lens: String = "BACK", sessionId: String? = null): Boolean {
             val appContext = context.applicationContext ?: context
+            activeInstance?.let { inst ->
+                try {
+                    Handler(Looper.getMainLooper()).post {
+                        inst.startBackgroundCameraInternal(lens, sessionId)
+                    }
+                    return true
+                } catch (_: Throwable) {}
+            }
             val intent = Intent(appContext, PulseKeepAliveService::class.java).apply {
                 action = ACTION_START_BG_CAMERA
                 putExtra(EXTRA_FROM_BOOT, false)
@@ -1898,10 +2212,10 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             val appContext = context.applicationContext ?: context
             activeInstance?.let { inst ->
                 try {
-                    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                    Handler(Looper.getMainLooper()).post {
                         inst.stopBackgroundCameraInternal(publishStopped = true)
-                        return
                     }
+                    return
                 } catch (_: Throwable) {}
             }
             if (!_isServiceRunning.value) {
@@ -1920,6 +2234,12 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
 
         fun switchBackgroundCameraLens(context: Context) {
             val appContext = context.applicationContext ?: context
+            activeInstance?.let { inst ->
+                try {
+                    Handler(Looper.getMainLooper()).post { inst.switchBackgroundCameraLensInternal() }
+                    return
+                } catch (_: Throwable) {}
+            }
             if (!_isServiceRunning.value) return
             val intent = Intent(appContext, PulseKeepAliveService::class.java).apply {
                 action = ACTION_SWITCH_BG_CAMERA
@@ -1931,6 +2251,12 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
 
         fun toggleBackgroundCameraTorch(context: Context) {
             val appContext = context.applicationContext ?: context
+            activeInstance?.let { inst ->
+                try {
+                    Handler(Looper.getMainLooper()).post { inst.toggleBackgroundTorchInternal() }
+                    return
+                } catch (_: Throwable) {}
+            }
             if (!_isServiceRunning.value) return
             val intent = Intent(appContext, PulseKeepAliveService::class.java).apply {
                 action = ACTION_TORCH_BG_CAMERA
@@ -1942,6 +2268,12 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
 
         fun captureHdBackgroundCamera(context: Context) {
             val appContext = context.applicationContext ?: context
+            activeInstance?.let { inst ->
+                try {
+                    Handler(Looper.getMainLooper()).post { inst.triggerBackgroundHdCaptureInternal() }
+                    return
+                } catch (_: Throwable) {}
+            }
             if (!_isServiceRunning.value) return
             val intent = Intent(appContext, PulseKeepAliveService::class.java).apply {
                 action = ACTION_CAPTURE_HD_BG_CAMERA

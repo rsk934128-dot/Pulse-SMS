@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,8 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -62,6 +69,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.auth.AccountNotFoundAuthException
 import com.example.auth.EmailAccountRepository
 import com.example.auth.EmailAccountSession
 import com.example.ui.components.ProvideSafeTextToolbar
@@ -76,7 +84,10 @@ fun EmailAccountAuthSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isBn = language == "BN"
 
@@ -89,6 +100,58 @@ fun EmailAccountAuthSheet(
     var showConfirmPassword by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showQuickCreateOffer by remember { mutableStateOf(false) }
+
+    fun submitAuth(forceSignUp: Boolean = false) {
+        if (isSubmitting) return
+        val targetMode = if (forceSignUp) "SIGNUP" else mode
+        val trimmedEmail = email.trim()
+        if (trimmedEmail.isBlank()) {
+            errorMessage = if (isBn) "জিমেইল / ইমেইল অ্যাড্রেস লিখুন।" else "Please enter an email address."
+            showQuickCreateOffer = false
+            return
+        }
+        if (password.length < 6) {
+            errorMessage = if (isBn) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।" else "Password must be at least 6 characters."
+            showQuickCreateOffer = false
+            return
+        }
+        val effectiveConfirm = if (forceSignUp) password else confirmPassword
+        val effectiveName = displayName.ifBlank { trimmedEmail.substringBefore("@") }
+        if (targetMode == "SIGNUP" && password != effectiveConfirm) {
+            errorMessage = if (isBn) "দুটি পাসওয়ার্ড এক নয়। আবার যাচাই করুন।" else "Passwords do not match."
+            showQuickCreateOffer = false
+            return
+        }
+
+        keyboardController?.hide()
+        isSubmitting = true
+        errorMessage = null
+        showQuickCreateOffer = false
+        scope.launch {
+            val res = if (targetMode == "SIGNUP") {
+                EmailAccountRepository.createAccount(
+                    context = context,
+                    displayName = effectiveName,
+                    email = trimmedEmail,
+                    password = password
+                )
+            } else {
+                EmailAccountRepository.loginWithEmail(
+                    context = context,
+                    email = trimmedEmail,
+                    password = password
+                )
+            }
+            isSubmitting = false
+            res.onSuccess { session ->
+                onAuthSuccess(session, targetMode == "SIGNUP")
+            }.onFailure { err ->
+                showQuickCreateOffer = (targetMode == "LOGIN" && err is AccountNotFoundAuthException)
+                errorMessage = err.localizedMessage ?: err.message ?: "অ্যাকাউন্ট প্রক্রিয়া সম্পন্ন হয়নি।"
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -100,7 +163,8 @@ fun EmailAccountAuthSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -165,6 +229,7 @@ fun EmailAccountAuthSheet(
                     onClick = {
                         mode = "LOGIN"
                         errorMessage = null
+                        showQuickCreateOffer = false
                     },
                     label = {
                         Text(
@@ -187,6 +252,7 @@ fun EmailAccountAuthSheet(
                     onClick = {
                         mode = "SIGNUP"
                         errorMessage = null
+                        showQuickCreateOffer = false
                     },
                     label = {
                         Text(
@@ -215,23 +281,51 @@ fun EmailAccountAuthSheet(
                         .fillMaxWidth()
                         .testTag("email_auth_error_banner")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = errorMessage!!,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = errorMessage!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (showQuickCreateOffer && email.trim().isNotBlank() && password.length >= 6) {
+                            Button(
+                                onClick = {
+                                    if (displayName.isBlank()) {
+                                        displayName = email.trim().substringBefore("@")
+                                    }
+                                    confirmPassword = password
+                                    mode = "SIGNUP"
+                                    submitAuth(forceSignUp = true)
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("email_auth_quick_create_btn")
+                            ) {
+                                Text(
+                                    text = if (isBn) "✨ এই জিমেইল ও পাসওয়ার্ড দিয়ে অ্যাকাউন্ট তৈরি ও লগইন" else "✨ Create & Sign In with this Email & Password",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -253,6 +347,7 @@ fun EmailAccountAuthSheet(
                             onValueChange = {
                                 displayName = it
                                 errorMessage = null
+                                showQuickCreateOffer = false
                             },
                             label = { Text(if (isBn) "আপনার পুরো নাম" else "Full Name") },
                             placeholder = { Text(if (isBn) "যেমন: রাকিব হাসান" else "e.g. Rakib Hasan") },
@@ -261,6 +356,9 @@ fun EmailAccountAuthSheet(
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Text,
                                 imeAction = ImeAction.Next
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -273,6 +371,7 @@ fun EmailAccountAuthSheet(
                         onValueChange = {
                             email = it
                             errorMessage = null
+                            showQuickCreateOffer = false
                         },
                         label = { Text(if (isBn) "জিমেইল / ইমেইল অ্যাড্রেস" else "Gmail / Email Address") },
                         placeholder = { Text("example@gmail.com") },
@@ -281,6 +380,9 @@ fun EmailAccountAuthSheet(
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -292,6 +394,7 @@ fun EmailAccountAuthSheet(
                         onValueChange = {
                             password = it
                             errorMessage = null
+                            showQuickCreateOffer = false
                         },
                         label = { Text(if (isBn) "পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" else "Password (min 6 characters)") },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
@@ -308,6 +411,10 @@ fun EmailAccountAuthSheet(
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = if (mode == "SIGNUP") ImeAction.Next else ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                            onDone = { submitAuth(false) }
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -337,6 +444,9 @@ fun EmailAccountAuthSheet(
                                 keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Done
                             ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { submitAuth(false) }
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("email_auth_confirm_password_input")
@@ -346,47 +456,7 @@ fun EmailAccountAuthSheet(
             }
 
             Button(
-                onClick = {
-                    if (isSubmitting) return@Button
-                    val trimmedEmail = email.trim()
-                    if (trimmedEmail.isBlank()) {
-                        errorMessage = if (isBn) "জিমেইল / ইমেইল অ্যাড্রেস লিখুন।" else "Please enter an email address."
-                        return@Button
-                    }
-                    if (password.length < 6) {
-                        errorMessage = if (isBn) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।" else "Password must be at least 6 characters."
-                        return@Button
-                    }
-                    if (mode == "SIGNUP" && password != confirmPassword) {
-                        errorMessage = if (isBn) "দুটি পাসওয়ার্ড এক নয়। আবার যাচাই করুন।" else "Passwords do not match."
-                        return@Button
-                    }
-
-                    isSubmitting = true
-                    errorMessage = null
-                    scope.launch {
-                        val res = if (mode == "SIGNUP") {
-                            EmailAccountRepository.createAccount(
-                                context = context,
-                                displayName = displayName,
-                                email = trimmedEmail,
-                                password = password
-                            )
-                        } else {
-                            EmailAccountRepository.loginWithEmail(
-                                context = context,
-                                email = trimmedEmail,
-                                password = password
-                            )
-                        }
-                        isSubmitting = false
-                        res.onSuccess { session ->
-                            onAuthSuccess(session, mode == "SIGNUP")
-                        }.onFailure { err ->
-                            errorMessage = err.localizedMessage ?: err.message ?: "অ্যাকাউন্ট প্রক্রিয়া সম্পন্ন হয়নি।"
-                        }
-                    }
-                },
+                onClick = { submitAuth(false) },
                 enabled = !isSubmitting,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -423,6 +493,7 @@ fun EmailAccountAuthSheet(
                     onClick = {
                         mode = if (mode == "LOGIN") "SIGNUP" else "LOGIN"
                         errorMessage = null
+                        showQuickCreateOffer = false
                     },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {

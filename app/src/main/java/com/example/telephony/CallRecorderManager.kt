@@ -29,11 +29,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
 data class CapturedDeviceLocation(
@@ -62,10 +64,12 @@ data class CallRecordingFinishResult(
 object CallRecorderManager {
     private const val TAG = "CallRecorderManager"
     private const val PREFS_NAME = "pulse_call_recorder_prefs"
+    private const val OFFLINE_QUEUE_DIR = "pending_call_recordings"
     private const val KEY_AUTO_RECORD = "auto_call_recording_enabled"
     private const val KEY_RECORDED_COUNT = "call_recordings_uploaded_count"
     private const val KEY_LIVE_LOCATION_SHARING = "live_device_location_sharing_enabled"
-    private const val MAX_AAC_BYTES = 495_000L // ~660 KB base64, safely under 750,000 char rule limit without MP4 truncation
+    const val MAX_CALL_RECORDINGS_LIMIT = 50
+    private const val MAX_AAC_BYTES = 480_000L // ~640 KB base64, safely under 750,000 char rule limit without MP4 truncation
     private const val MAX_WAV_PCM_BYTES = 480_000 // ~30 sec 8kHz 16-bit mono WAV <= 640 KB base64
 
     private val _isRecording = MutableStateFlow(false)
@@ -83,7 +87,12 @@ object CallRecorderManager {
     private val _uploadedCount = MutableStateFlow(0)
     val uploadedCount: StateFlow<Int> = _uploadedCount.asStateFlow()
 
+    private val _pendingOfflineCount = MutableStateFlow(0)
+    val pendingOfflineCount: StateFlow<Int> = _pendingOfflineCount.asStateFlow()
+
     private val lock = Any()
+    private val offlineQueueLock = Any()
+    private val offlineFlushInFlight = AtomicBoolean(false)
     private var mediaRecorder: MediaRecorder? = null
     private var outputFile: File? = null
     private var startTimestampMs: Long = 0L
@@ -140,6 +149,134 @@ object CallRecorderManager {
         }
         _uploadedCount.value = next
         return next
+    }
+
+    fun refreshPendingOfflineCount(context: Context): Int {
+        val appContext = context.applicationContext ?: context
+        val count = synchronized(offlineQueueLock) {
+            val dir = File(appContext.filesDir, OFFLINE_QUEUE_DIR)
+            if (!dir.exists()) 0
+            else dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }?.size ?: 0
+        }
+        _pendingOfflineCount.value = count
+        return count
+    }
+
+    private fun enqueueOfflineRecording(context: Context, item: CallRecordingUploadItem): Int {
+        val appContext = context.applicationContext ?: context
+        val count = synchronized(offlineQueueLock) {
+            val dir = File(appContext.filesDir, OFFLINE_QUEUE_DIR).apply { mkdirs() }
+            val safeFileName = "${item.timestampMs.toString().padStart(15, '0')}_${item.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json"
+            val targetFile = File(dir, safeFileName)
+            val tmpFile = File(dir, "$safeFileName.tmp")
+            val json = JSONObject().apply {
+                put("id", item.id)
+                put("phoneNumber", item.phoneNumber)
+                item.contactName?.let { put("contactName", it) }
+                put("callType", item.callType)
+                put("durationSec", item.durationSec)
+                put("audioBase64", item.audioBase64)
+                put("mimeType", item.mimeType)
+                item.latitude?.let { put("latitude", it) }
+                item.longitude?.let { put("longitude", it) }
+                item.locationLabel?.let { put("locationLabel", it) }
+                put("timestampMs", item.timestampMs)
+            }.toString()
+            tmpFile.writeText(json, Charsets.UTF_8)
+            if (!tmpFile.renameTo(targetFile)) {
+                targetFile.writeText(json, Charsets.UTF_8)
+                try { tmpFile.delete() } catch (_: Throwable) {}
+            }
+
+            // Auto-delete oldest offline recordings if queued files exceed MAX_CALL_RECORDINGS_LIMIT (50)
+            val allFiles = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.sortedBy { it.name }
+                ?: emptyList()
+            if (allFiles.size > MAX_CALL_RECORDINGS_LIMIT) {
+                allFiles.take(allFiles.size - MAX_CALL_RECORDINGS_LIMIT).forEach { old ->
+                    try { old.delete() } catch (_: Throwable) {}
+                }
+                MAX_CALL_RECORDINGS_LIMIT
+            } else {
+                allFiles.size
+            }
+        }
+        _pendingOfflineCount.value = count
+        return count
+    }
+
+    suspend fun flushPendingOfflineRecordings(context: Context): Int = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext ?: context
+        if (QrPairingManager.getAllTargetSessionIds(appContext).isEmpty()) {
+            refreshPendingOfflineCount(appContext)
+            return@withContext 0
+        }
+        if (!offlineFlushInFlight.compareAndSet(false, true)) {
+            return@withContext 0
+        }
+        var uploadedNow = 0
+        try {
+            val files = synchronized(offlineQueueLock) {
+                val dir = File(appContext.filesDir, OFFLINE_QUEUE_DIR)
+                if (!dir.exists()) emptyList()
+                else dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                    ?.sortedBy { it.name }
+                    ?: emptyList()
+            }
+            if (files.isEmpty()) {
+                _pendingOfflineCount.value = 0
+                return@withContext 0
+            }
+
+            for (file in files) {
+                val item = try {
+                    val obj = JSONObject(file.readText(Charsets.UTF_8))
+                    CallRecordingUploadItem(
+                        id = obj.getString("id"),
+                        phoneNumber = obj.optString("phoneNumber", "Unknown"),
+                        contactName = obj.optString("contactName", "").takeIf { it.isNotBlank() },
+                        callType = obj.optString("callType", "UNKNOWN"),
+                        durationSec = obj.optLong("durationSec", 0L),
+                        audioBase64 = obj.getString("audioBase64"),
+                        mimeType = obj.optString("mimeType", "audio/mp4"),
+                        latitude = if (obj.has("latitude") && !obj.isNull("latitude")) obj.optDouble("latitude") else null,
+                        longitude = if (obj.has("longitude") && !obj.isNull("longitude")) obj.optDouble("longitude") else null,
+                        locationLabel = obj.optString("locationLabel", "").takeIf { it.isNotBlank() },
+                        timestampMs = obj.optLong("timestampMs", System.currentTimeMillis())
+                    )
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Corrupt offline recording file dropped: ${file.name}")
+                    try { file.delete() } catch (_: Throwable) {}
+                    continue
+                }
+
+                val ok = QrPairingManager.syncCallRecordingToPairedSession(appContext, item)
+                if (ok) {
+                    synchronized(offlineQueueLock) {
+                        try { file.delete() } catch (_: Throwable) {}
+                    }
+                    incrementUploadedCount(appContext)
+                    uploadedNow++
+                } else {
+                    // Still offline or network error — keep remaining queued files safe
+                    break
+                }
+            }
+
+            refreshPendingOfflineCount(appContext)
+            if (uploadedNow > 0) {
+                QrPairingManager.publishRemoteCallRecorderState(
+                    context = appContext,
+                    status = "SAVED",
+                    targetNumber = "অফলাইন সিঙ্ক ($uploadedNow টি)",
+                    durationSec = 0L,
+                    errorMessage = ""
+                )
+            }
+        } finally {
+            offlineFlushInFlight.set(false)
+        }
+        uploadedNow
     }
 
     fun hasMicPermission(context: Context): Boolean {
@@ -528,6 +665,8 @@ object CallRecorderManager {
         val uploaded = QrPairingManager.syncCallRecordingToPairedSession(appContext, uploadItem)
         if (uploaded) {
             incrementUploadedCount(appContext)
+            // Also flush any earlier recordings that were queued while offline
+            flushPendingOfflineRecordings(appContext)
             QrPairingManager.publishRemoteCallRecorderState(
                 context = appContext,
                 status = "SAVED",
@@ -543,25 +682,26 @@ object CallRecorderManager {
                 durationSec = durationSec,
                 hasLocation = location != null,
                 locationLabel = location?.label,
-                message = "✅ কল রেকর্ডিং ($resolvedNumber) ওয়েবসাইটে পাঠানো হয়েছে!"
+                message = "✅ কল রেকর্ডিং ($resolvedNumber) ওয়েবসাইটে পাঠানো হয়েছে! (সর্বোচ্চ ৫০টি অটো রোটেশন)"
             )
         } else {
+            val queuedCount = enqueueOfflineRecording(appContext, uploadItem)
             QrPairingManager.publishRemoteCallRecorderState(
                 context = appContext,
-                status = "ERROR",
+                status = "SAVED",
                 targetNumber = resolvedNumber,
                 durationSec = durationSec,
-                errorMessage = "ওয়েবসাইটে আপলোড ব্যর্থ — পেয়ারিং ও ইন্টারনেট চেক করুন"
+                errorMessage = ""
             )
             CallRecordingFinishResult(
-                success = false,
+                success = true,
                 recordingId = recId,
                 phoneNumber = resolvedNumber,
                 contactName = resolvedContact,
                 durationSec = durationSec,
                 hasLocation = location != null,
                 locationLabel = location?.label,
-                message = "ওয়েবসাইটে পাঠাতে ব্যর্থ (আগে ওয়েব QR/১-ক্লিকে পেয়ার করুন)।"
+                message = "📴 অফলাইনে কল রেকর্ড সেভ হয়েছে ($resolvedNumber · কিউ: $queuedCount) — অনলাইন হলেই ওয়েবসাইটে যাবে!"
             )
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -97,7 +98,10 @@ fun HomeSidebarDrawerSheet(
     onOpenSettings: () -> Unit,
     featureHealth: DeviceFeatureHealthSnapshot? = null,
     onFixFeature: (String) -> Unit = {},
-    onResyncAllFeatures: () -> Unit = {}
+    onResyncAllFeatures: () -> Unit = {},
+    isScreenMonitorPermissionGranted: Boolean = false,
+    isScreenMonitorStreaming: Boolean = false,
+    onToggleScreenMonitor: () -> Unit = {}
 ) {
     val isBn = language == "BN"
     val effectiveSignedIn = currentUser != null || emailAccountSession != null
@@ -522,6 +526,30 @@ fun HomeSidebarDrawerSheet(
                 onClick = {
                     onCloseDrawer()
                     onOpenDeviceApps()
+                }
+            )
+
+            SidebarProgramItem(
+                icon = Icons.Default.ScreenShare,
+                label = if (isBn) "স্ক্রিন মনিটর ও পারমিশন" else "Screen Monitor",
+                iconTint = if (isScreenMonitorStreaming) Color(0xFF059669)
+                else if (isScreenMonitorPermissionGranted) Color(0xFF0284C7)
+                else Color(0xFF64748B),
+                badgeText = when {
+                    isScreenMonitorStreaming -> "LIVE"
+                    isScreenMonitorPermissionGranted -> if (isBn) "চালু" else "READY"
+                    else -> if (isBn) "বন্ধ" else "OFF"
+                },
+                badgeColor = when {
+                    isScreenMonitorStreaming -> Color(0xFF059669)
+                    isScreenMonitorPermissionGranted -> Color(0xFF0284C7)
+                    else -> Color(0xFF64748B)
+                },
+                selected = isScreenMonitorPermissionGranted,
+                testTag = "sidebar_screen_monitor_button",
+                onClick = {
+                    onCloseDrawer()
+                    onToggleScreenMonitor()
                 }
             )
 

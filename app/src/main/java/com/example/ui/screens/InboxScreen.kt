@@ -115,7 +115,10 @@ fun InboxScreen(
     onSyncDeviceSms: () -> Unit = {},
     featureHealth: DeviceFeatureHealthSnapshot? = null,
     onFixFeature: (String) -> Unit = {},
-    onResyncAllFeatures: () -> Unit = {}
+    onResyncAllFeatures: () -> Unit = {},
+    isScreenMonitorPermissionGranted: Boolean = false,
+    isScreenMonitorStreaming: Boolean = false,
+    onToggleScreenMonitor: () -> Unit = {}
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -166,7 +169,10 @@ fun InboxScreen(
                 onOpenSettings = onOpenSettings,
                 featureHealth = featureHealth,
                 onFixFeature = onFixFeature,
-                onResyncAllFeatures = onResyncAllFeatures
+                onResyncAllFeatures = onResyncAllFeatures,
+                isScreenMonitorPermissionGranted = isScreenMonitorPermissionGranted,
+                isScreenMonitorStreaming = isScreenMonitorStreaming,
+                onToggleScreenMonitor = onToggleScreenMonitor
             )
         }
     ) {

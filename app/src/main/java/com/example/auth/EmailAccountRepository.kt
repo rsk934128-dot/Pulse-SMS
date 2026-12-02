@@ -5,9 +5,18 @@ import android.util.Log
 import android.util.Patterns
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.auth.auth
+import com.google.firebase.Firebase
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +37,8 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
+
+class AccountNotFoundAuthException(message: String) : IllegalStateException(message)
 
 data class EmailAccountSession(
     val accountKey: String,
@@ -52,7 +63,7 @@ private data class StoredAccountRecord(
 
 /**
  * Manages cross-device Gmail/Email & Password account registration and login
- * backed by salted PBKDF2-HMAC-SHA256 verification and Firestore named-DB sync.
+ * backed by Firebase Auth + salted PBKDF2-HMAC-SHA256 Firestore named-DB sync.
  * Plaintext passwords are never stored locally or in Firestore.
  */
 object EmailAccountRepository {
@@ -154,20 +165,49 @@ object EmailAccountRepository {
         val hashHex = derivePbkdf2Hash(password, saltBytes)
         val nowMs = System.currentTimeMillis()
 
+        var authProvider = "EMAIL_PASSWORD"
+        var firebaseUid: String? = null
+        val auth = resolveFirebaseAuth(appContext)
+        if (auth != null) {
+            try {
+                val res = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                val fbUser = res.user
+                if (fbUser != null) {
+                    authProvider = "FIREBASE_EMAIL"
+                    firebaseUid = fbUser.uid
+                    try {
+                        fbUser.updateProfile(
+                            UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()
+                        ).await()
+                    } catch (_: Throwable) {}
+                }
+            } catch (e: FirebaseAuthUserCollisionException) {
+                return@withContext Result.failure(
+                    IllegalStateException("এই ইমেইলটি আগেই নিবন্ধিত আছে। 'লগইন করুন' ট্যাব থেকে লগইন করুন।")
+                )
+            } catch (e: FirebaseAuthWeakPasswordException) {
+                return@withContext Result.failure(
+                    IllegalArgumentException("পাসওয়ার্ডটি খুবই দুর্বল। কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড দিন।")
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "Firebase createUser notice (continuing with PBKDF2 directory): ${t.message}")
+            }
+        }
+
         val record = StoredAccountRecord(
             accountKey = accountKey,
             email = cleanEmail,
             displayName = cleanName,
             passwordSalt = saltHex,
             passwordHash = hashHex,
-            authProvider = "EMAIL_PASSWORD",
-            firebaseUid = null,
+            authProvider = authProvider,
+            firebaseUid = firebaseUid,
             createdAtMs = nowMs,
             lastLoginAtMs = nowMs
         )
 
         val saved = writeNewAccountRecord(appContext, record)
-        if (!saved) {
+        if (!saved && firebaseUid == null) {
             return@withContext Result.failure(
                 IllegalStateException("ক্লাউডে অ্যাকাউন্ট তৈরি করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
             )
@@ -177,7 +217,7 @@ object EmailAccountRepository {
             accountKey = accountKey,
             email = cleanEmail,
             displayName = cleanName,
-            authProvider = "EMAIL_PASSWORD",
+            authProvider = authProvider,
             createdAtMs = nowMs,
             lastLoginAtMs = nowMs
         )
@@ -201,10 +241,88 @@ object EmailAccountRepository {
         }
 
         val accountKey = deriveAccountKey(cleanEmail)
+        val auth = resolveFirebaseAuth(appContext)
+        var fbAuthenticatedUid: String? = null
+        var fbDisplayName: String? = null
+        var fbWrongPassword = false
+
+        // 1. Try Firebase Auth Email/Password first (matches Web client behavior)
+        if (auth != null) {
+            try {
+                val res = auth.signInWithEmailAndPassword(cleanEmail, password).await()
+                val fbUser = res.user
+                if (fbUser != null) {
+                    fbAuthenticatedUid = fbUser.uid
+                    fbDisplayName = fbUser.displayName?.takeIf { it.isNotBlank() }
+                }
+            } catch (e: FirebaseAuthInvalidCredentialsException) {
+                val code = e.errorCode
+                if (code == "ERROR_WRONG_PASSWORD") {
+                    fbWrongPassword = true
+                }
+            } catch (_: FirebaseAuthInvalidUserException) {
+            } catch (t: Throwable) {
+                Log.w(TAG, "Firebase Email login notice: ${t.message}")
+            }
+        }
+
+        // 2. Check cross-device PBKDF2 Firestore directory (always bypassing stale cache)
         val existing = fetchAccountRecord(appContext, accountKey)
-            ?: return@withContext Result.failure(
-                IllegalStateException("এই জিমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি। প্রথমে 'অ্যাকাউন্ট তৈরি' থেকে নতুন অ্যাকাউন্ট খুলুন।")
+
+        if (fbAuthenticatedUid != null) {
+            val nowMs = System.currentTimeMillis()
+            val resolvedName = fbDisplayName ?: existing?.displayName ?: cleanEmail.substringBefore("@")
+            if (existing != null) {
+                updateLoginMetadata(
+                    appContext,
+                    existing.copy(
+                        displayName = resolvedName,
+                        authProvider = "FIREBASE_EMAIL",
+                        firebaseUid = fbAuthenticatedUid
+                    ),
+                    nowMs
+                )
+            } else {
+                val saltBytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                writeNewAccountRecord(
+                    appContext,
+                    StoredAccountRecord(
+                        accountKey = accountKey,
+                        email = cleanEmail,
+                        displayName = resolvedName,
+                        passwordSalt = toHex(saltBytes),
+                        passwordHash = derivePbkdf2Hash(password, saltBytes),
+                        authProvider = "FIREBASE_EMAIL",
+                        firebaseUid = fbAuthenticatedUid,
+                        createdAtMs = nowMs,
+                        lastLoginAtMs = nowMs
+                    )
+                )
+            }
+            val session = EmailAccountSession(
+                accountKey = accountKey,
+                email = cleanEmail,
+                displayName = resolvedName,
+                authProvider = "FIREBASE_EMAIL",
+                createdAtMs = existing?.createdAtMs ?: nowMs,
+                lastLoginAtMs = nowMs
             )
+            saveSessionLocally(appContext, session)
+            return@withContext Result.success(session)
+        }
+
+        if (existing == null) {
+            if (fbWrongPassword) {
+                return@withContext Result.failure(
+                    IllegalArgumentException("পাসওয়ার্ডটি সঠিক নয়। আবার চেষ্টা করুন।")
+                )
+            }
+            return@withContext Result.failure(
+                AccountNotFoundAuthException(
+                    "এই জিমেইলে কোনো পাসওয়ার্ড অ্যাকাউন্ট পাওয়া যায়নি। ওয়েবে Google দিয়ে লগইন করে থাকলে বা নতুন ইউজার হলে নিচের বাটনে ট্যাপ করে ১-সেকেন্ডেই অ্যাকাউন্ট খুলুন।"
+                )
+            )
+        }
 
         val saltBytes = fromHex(existing.passwordSalt)
         if (saltBytes == null) {
@@ -220,14 +338,27 @@ object EmailAccountRepository {
             return@withContext Result.failure(IllegalArgumentException("পাসওয়ার্ডটি সঠিক নয়। আবার চেষ্টা করুন।"))
         }
 
+        // Link to Firebase Auth silently if not yet linked
+        var linkedUid = existing.firebaseUid
+        var provider = existing.authProvider
+        if (auth != null && linkedUid.isNullOrBlank()) {
+            try {
+                val linkRes = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                linkRes.user?.let { fbUser ->
+                    linkedUid = fbUser.uid
+                    provider = "FIREBASE_EMAIL"
+                }
+            } catch (_: Throwable) {}
+        }
+
         val nowMs = System.currentTimeMillis()
-        updateLoginMetadata(appContext, existing, nowMs)
+        updateLoginMetadata(appContext, existing.copy(firebaseUid = linkedUid, authProvider = provider), nowMs)
 
         val session = EmailAccountSession(
             accountKey = existing.accountKey,
             email = existing.email,
             displayName = existing.displayName,
-            authProvider = existing.authProvider,
+            authProvider = provider,
             createdAtMs = existing.createdAtMs,
             lastLoginAtMs = nowMs
         )
@@ -275,9 +406,9 @@ object EmailAccountRepository {
         }
     }
 
-    private fun resolveFirestore(context: Context): FirebaseFirestore? {
+    private fun resolveFirebaseApp(context: Context): FirebaseApp? {
         return try {
-            val app = if (FirebaseApp.getApps(context).isNotEmpty()) {
+            if (FirebaseApp.getApps(context).isNotEmpty()) {
                 FirebaseApp.getInstance()
             } else {
                 val appId = resolveStringRes(context, "google_app_id")
@@ -287,12 +418,31 @@ object EmailAccountRepository {
                         .setApplicationId(appId)
                         .setApiKey(apiKey)
                     resolveStringRes(context, "project_id")?.let { builder.setProjectId(it) }
+                    resolveStringRes(context, "gcm_defaultSenderId")?.let { builder.setGcmSenderId(it) }
                     FirebaseApp.initializeApp(context, builder.build())
                 } else {
                     FirebaseApp.initializeApp(context)
                 }
             }
-            if (app == null) return null
+        } catch (t: Throwable) {
+            Log.w(TAG, "FirebaseApp init notice: ${t.message}")
+            null
+        }
+    }
+
+    private fun resolveFirebaseAuth(context: Context): FirebaseAuth? {
+        return try {
+            val app = resolveFirebaseApp(context) ?: return null
+            Firebase.auth(app)
+        } catch (t: Throwable) {
+            Log.w(TAG, "FirebaseAuth init notice: ${t.message}")
+            null
+        }
+    }
+
+    private fun resolveFirestore(context: Context): FirebaseFirestore? {
+        return try {
+            val app = resolveFirebaseApp(context) ?: return null
             val dbId = resolveStringRes(context, "firestore_database_id") ?: DEFAULT_DB_ID
             FirebaseFirestore.getInstance(app, dbId)
         } catch (t: Throwable) {
@@ -304,13 +454,17 @@ object EmailAccountRepository {
     private suspend fun fetchAccountRecord(context: Context, accountKey: String): StoredAccountRecord? {
         val fs = resolveFirestore(context)
         if (fs != null) {
+            val docRef = fs.collection("pairing_sessions")
+                .document(HUB_SESSION_ID)
+                .collection("accounts")
+                .document(accountKey)
             try {
-                val snap = fs.collection("pairing_sessions")
-                    .document(HUB_SESSION_ID)
-                    .collection("accounts")
-                    .document(accountKey)
-                    .get()
-                    .await()
+                // Prefer SERVER so cross-device accounts created on Web are never hidden by stale cache
+                val snap = try {
+                    docRef.get(Source.SERVER).await()
+                } catch (_: Throwable) {
+                    docRef.get().await()
+                }
                 if (snap.exists()) {
                     val email = snap.getString("email") ?: return null
                     val displayName = snap.getString("displayName") ?: email.substringBefore("@")
@@ -332,7 +486,6 @@ object EmailAccountRepository {
                         lastLoginAtMs = lastLogin
                     )
                 }
-                return null
             } catch (t: Throwable) {
                 Log.w(TAG, "Firestore account fetch error (${t.message}), trying REST fallback")
             }
@@ -355,6 +508,9 @@ object EmailAccountRepository {
                     "lastLoginAtMs" to record.lastLoginAtMs,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
+                record.firebaseUid?.takeIf { it.isNotBlank() }?.let {
+                    payload["firebaseUid"] = it
+                }
                 fs.collection("pairing_sessions")
                     .document(HUB_SESSION_ID)
                     .collection("accounts")

@@ -38,6 +38,8 @@ import com.example.telephony.FileRootInfo
 import com.example.telephony.InstalledAppEntry
 import com.example.telephony.PulseKeepAliveService
 import com.example.telephony.PulseNotificationListenerService
+import com.example.telephony.PulseScreenControlService
+import com.example.telephony.ScreenMonitorService
 import com.example.telephony.SimAccountInfo
 import com.example.telephony.SmsNotificationManager
 import com.google.firebase.Firebase
@@ -170,6 +172,26 @@ class SmsViewModel(
     )
     val hasCameraPermission: StateFlow<Boolean> = _hasCameraPermission.asStateFlow()
 
+    // Live Screen Monitor States (MediaProjection + Paired Website Viewer)
+    val isScreenMonitorPermissionGranted: StateFlow<Boolean> = ScreenMonitorService.isPermissionGranted
+    val isScreenMonitorStreaming: StateFlow<Boolean> = ScreenMonitorService.isStreaming
+    val screenMonitorFrameCount: StateFlow<Int> = ScreenMonitorService.frameCount
+    val screenMonitorQuality: StateFlow<String> = ScreenMonitorService.qualityMode
+
+    private val _screenMonitorPermissionNeeded = MutableStateFlow(false)
+    val screenMonitorPermissionNeeded: StateFlow<Boolean> = _screenMonitorPermissionNeeded.asStateFlow()
+
+    // Remote Screen Control States (AccessibilityService + Web Interactive Touch/Nav)
+    private val _isScreenControlEnabled = MutableStateFlow(
+        PulseScreenControlService.isEnabledInSystemSettings(application)
+    )
+    val isScreenControlEnabled: StateFlow<Boolean> = _isScreenControlEnabled.asStateFlow()
+    val screenControlExecutedCount: StateFlow<Int> = PulseScreenControlService.executedCount
+    val screenControlLastFeedback: StateFlow<String?> = PulseScreenControlService.lastActionFeedback
+
+    private val _screenControlPermissionNeeded = MutableStateFlow(false)
+    val screenControlPermissionNeeded: StateFlow<Boolean> = _screenControlPermissionNeeded.asStateFlow()
+
     // Call History Web Sync States
     private val _hasCallLogPermission = MutableStateFlow(
         CallLogSyncHelper.hasCallLogPermission(application)
@@ -213,6 +235,7 @@ class SmsViewModel(
     val callRecordingDurationSec: StateFlow<Long> = CallRecorderManager.elapsedSec
     val callRecordingTargetNumber: StateFlow<String> = CallRecorderManager.activeNumber
     val recordedCallsCount: StateFlow<Int> = CallRecorderManager.uploadedCount
+    val pendingOfflineCallRecordingsCount: StateFlow<Int> = CallRecorderManager.pendingOfflineCount
 
     private val _hasLocationPermission = MutableStateFlow(
         CallRecorderManager.hasLocationPermission(application)
@@ -316,7 +339,7 @@ class SmsViewModel(
     val isLoadingApps: StateFlow<Boolean> = _isLoadingApps.asStateFlow()
 
     private val _isBatteryOptimizationIgnored = MutableStateFlow(
-        PulseKeepAliveService.isIgnoringBatteryOptimizations(application)
+        PulseKeepAliveService.isSystemBatteryExemptOrDefaultSms(application)
     )
     val isBatteryOptimizationIgnored: StateFlow<Boolean> = _isBatteryOptimizationIgnored.asStateFlow()
 
@@ -336,6 +359,8 @@ class SmsViewModel(
     private var outgoingRequestListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var sessionNotificationsListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var remoteCameraListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var screenMonitorListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var screenControlListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var remoteMicListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var remoteCallRecorderListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var callLogSyncRequestListener: com.google.firebase.firestore.ListenerRegistration? = null
@@ -353,6 +378,8 @@ class SmsViewModel(
     private var notificationListenStartedMs: Long = 0L
     private var cameraListenStartedMs: Long = 0L
     private var lastProcessedCameraCommandSeq: Long = -1L
+    private var lastProcessedScreenCommandSeq: Long = -1L
+    private var lastProcessedScreenControlSeq: Long = -1L
     private var lastProcessedMicCommandSeq: Long = -1L
     private var lastProcessedCallRecorderCommandSeq: Long = -1L
     private var frameUploadInFlight = false
@@ -383,6 +410,10 @@ class SmsViewModel(
         authenticator.ensureInitialized(getApplication())
 
         CallRecorderManager.getUploadedCount(getApplication())
+        CallRecorderManager.refreshPendingOfflineCount(getApplication())
+        viewModelScope.launch(Dispatchers.IO) {
+            CallRecorderManager.flushPendingOfflineRecordings(getApplication())
+        }
 
         // Start Always-On Keep-Alive Service if enabled
         if (_isAlwaysActiveEnabled.value) {
@@ -473,6 +504,8 @@ class SmsViewModel(
             attachOutgoingWebRequestListener(savedSessionId)
             attachSessionNotificationsListener(savedSessionId)
             attachRemoteCameraListener(savedSessionId)
+            attachScreenMonitorListener(savedSessionId)
+            attachScreenControlListener(savedSessionId)
             attachRemoteMicListener(savedSessionId)
             attachRemoteCallRecorderListener(savedSessionId)
             attachCallLogBridge(savedSessionId)
@@ -507,6 +540,69 @@ class SmsViewModel(
         }
         viewModelScope.launch {
             repository.emitSyncLog("WEB_SOCKET", "Real-time sync engine initialized on port 5000 (ws://localhost:5000)")
+        }
+
+        // If background service CameraX cannot acquire frames while UI is foreground (e.g. Android 14+ FGS policy),
+        // seamlessly hand off live streaming to the foreground RemoteCameraBridgeOverlay.
+        viewModelScope.launch {
+            PulseKeepAliveService.foregroundCameraFallbackRequest.collect { signal ->
+                if (!signal.isNullOrBlank()) {
+                    PulseKeepAliveService.consumeForegroundCameraFallback()
+                    val targetLens = signal.substringBefore("|").takeIf { it == "FRONT" || it == "BACK" } ?: "BACK"
+                    _remoteCameraLens.value = targetLens
+                    if (targetLens == "FRONT") _isRemoteTorchOn.value = false
+                    _remoteCameraError.value = null
+                    _isRemoteCameraActive.value = true
+                    QrPairingManager.publishRemoteCameraState(
+                        context = getApplication(),
+                        sessionId = _activePairingSessionId.value,
+                        status = "ACTIVE",
+                        lens = targetLens,
+                        torchOn = _isRemoteTorchOn.value,
+                        errorMessage = ""
+                    )
+                }
+            }
+        }
+
+        // Handle Screen Monitor permission prompt requests forwarded from PulseKeepAliveService while app is foreground
+        viewModelScope.launch {
+            PulseKeepAliveService.foregroundScreenMonitorPermissionRequest.collect { signal ->
+                if (!signal.isNullOrBlank()) {
+                    PulseKeepAliveService.consumeForegroundScreenMonitorPermissionRequest()
+                    if (!ScreenMonitorService.isPermissionGranted.value) {
+                        _screenMonitorPermissionNeeded.value = true
+                    }
+                }
+            }
+        }
+
+        // Refresh local feature health snapshot whenever Screen Monitor permission state changes
+        viewModelScope.launch {
+            ScreenMonitorService.isPermissionGranted.collect {
+                _featureHealth.value = QrPairingManager.inspectDeviceFeatureHealth(getApplication())
+            }
+        }
+
+        // Handle Screen Control permission prompt requests forwarded from PulseKeepAliveService while app is foreground
+        viewModelScope.launch {
+            PulseKeepAliveService.foregroundScreenControlPermissionRequest.collect { signal ->
+                if (!signal.isNullOrBlank()) {
+                    PulseKeepAliveService.consumeForegroundScreenControlPermissionRequest()
+                    if (!PulseScreenControlService.isServiceReady(getApplication())) {
+                        _screenControlPermissionNeeded.value = true
+                    }
+                }
+            }
+        }
+
+        // Reflect AccessibilityService connection state immediately in UI & feature health
+        viewModelScope.launch {
+            PulseScreenControlService.isServiceConnected.collect { connected ->
+                val enabled = connected || PulseScreenControlService.isEnabledInSystemSettings(getApplication())
+                _isScreenControlEnabled.value = enabled
+                _featureHealth.value = QrPairingManager.inspectDeviceFeatureHealth(getApplication())
+            }
         }
     }
 
@@ -667,8 +763,9 @@ class SmsViewModel(
                     _remoteCameraPermissionNeeded.value = false
                     _remoteCameraError.value = null
                     _isRemoteCameraActive.value = true
-                    if (serviceOwnsCamera) {
-                        PulseKeepAliveService.startBackgroundCamera(appContext, targetLens)
+                    val startedInService = serviceOwnsCamera &&
+                        PulseKeepAliveService.startBackgroundCamera(appContext, targetLens, sessionId)
+                    if (startedInService) {
                         viewModelScope.launch {
                             repository.emitSyncLog("REMOTE_CAM", "📷 ওয়েবসাইট থেকে মোবাইল ক্যামেরা ($targetLens) ব্যাকগ্রাউন্ড সার্ভিসে চালু হয়েছে")
                         }
@@ -746,7 +843,9 @@ class SmsViewModel(
         if (_isAlwaysActiveEnabled.value) {
             PulseKeepAliveService.startOrRefresh(appContext, fromBoot = false)
         }
-        if (PulseKeepAliveService.isServiceRunning.value && PulseKeepAliveService.startBackgroundCamera(appContext, lens)) {
+        if (PulseKeepAliveService.isServiceRunning.value &&
+            PulseKeepAliveService.startBackgroundCamera(appContext, lens, _activePairingSessionId.value)
+        ) {
             _isRemoteCameraActive.value = true
             viewModelScope.launch {
                 repository.emitSyncLog("REMOTE_CAM", "📷 ব্যাকগ্রাউন্ড ও মোবাইল থেকে ওয়েবসাইটে লাইভ ক্যামেরা শেয়ার চালু হয়েছে")
@@ -832,7 +931,9 @@ class SmsViewModel(
             if (_isAlwaysActiveEnabled.value) {
                 PulseKeepAliveService.startOrRefresh(appContext, fromBoot = false)
             }
-            if (PulseKeepAliveService.isServiceRunning.value && PulseKeepAliveService.startBackgroundCamera(appContext, _remoteCameraLens.value)) {
+            if (PulseKeepAliveService.isServiceRunning.value &&
+                PulseKeepAliveService.startBackgroundCamera(appContext, _remoteCameraLens.value, _activePairingSessionId.value)
+            ) {
                 _isRemoteCameraActive.value = true
             } else {
                 _isRemoteCameraActive.value = true
@@ -902,6 +1003,220 @@ class SmsViewModel(
                 errorMessage = error
             )
         }
+    }
+
+    // =====================================================
+    // 🖥️ LIVE SCREEN MONITOR (MediaProjection + Web Sync)
+    // =====================================================
+
+    private fun attachScreenMonitorListener(sessionId: String) {
+        screenMonitorListener?.remove()
+        lastProcessedScreenCommandSeq = -1L
+        screenMonitorListener = QrPairingManager.listenToScreenMonitorCommands(
+            context = getApplication(),
+            sessionId = sessionId
+        ) { remoteCmd ->
+            // Prefer Keep-Alive background service when running to avoid duplicate execution
+            if (PulseKeepAliveService.isServiceRunning.value) return@listenToScreenMonitorCommands
+            val seq = remoteCmd.commandSeq
+            val isFirstSeen = lastProcessedScreenCommandSeq < 0L
+            if (!isFirstSeen && seq <= lastProcessedScreenCommandSeq) return@listenToScreenMonitorCommands
+            if (isFirstSeen) {
+                lastProcessedScreenCommandSeq = seq
+                val withinWindow = remoteCmd.updatedAtMs == 0L ||
+                    kotlin.math.abs(System.currentTimeMillis() - remoteCmd.updatedAtMs) <= 300_000L
+                val isFreshStart = (remoteCmd.command == "START" || remoteCmd.command == "CAPTURE_HD") &&
+                    remoteCmd.status == "STARTING" && withinWindow
+                if (!isFreshStart) return@listenToScreenMonitorCommands
+            } else {
+                lastProcessedScreenCommandSeq = seq
+            }
+
+            if (remoteCmd.quality == "SD" || remoteCmd.quality == "HD") {
+                ScreenMonitorService.setQuality(remoteCmd.quality, sessionId)
+            }
+            when (remoteCmd.command) {
+                "START" -> {
+                    if (ScreenMonitorService.isPermissionGranted.value) {
+                        ScreenMonitorService.resumeStreaming(sessionId)
+                    } else {
+                        _screenMonitorPermissionNeeded.value = true
+                        viewModelScope.launch(Dispatchers.IO) {
+                            QrPairingManager.publishScreenMonitorState(
+                                context = getApplication(),
+                                sessionId = sessionId,
+                                status = "PERMISSION_NEEDED",
+                                permissionGranted = false,
+                                errorMessage = "মোবাইলে 'স্ক্রিন মনিটর পারমিশন' অন করুন"
+                            )
+                        }
+                    }
+                }
+                "PAUSE" -> ScreenMonitorService.pauseStreaming(sessionId)
+                "STOP" -> ScreenMonitorService.stopCompletely(getApplication(), sessionId)
+                "CAPTURE_HD" -> {
+                    if (ScreenMonitorService.isPermissionGranted.value) {
+                        ScreenMonitorService.captureHdSnapshot(sessionId)
+                    } else {
+                        _screenMonitorPermissionNeeded.value = true
+                    }
+                }
+                "SET_QUALITY" -> ScreenMonitorService.setQuality(remoteCmd.quality, sessionId)
+            }
+        }
+    }
+
+    fun requestScreenMonitorPermissionPrompt() {
+        _screenMonitorPermissionNeeded.value = true
+    }
+
+    fun dismissScreenMonitorPermissionPrompt() {
+        _screenMonitorPermissionNeeded.value = false
+    }
+
+    fun onScreenMonitorPermissionResult(
+        resultCode: Int,
+        resultData: Intent?,
+        startStreaming: Boolean = true,
+        onComplete: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        _screenMonitorPermissionNeeded.value = false
+        val appContext = getApplication<Application>()
+        if (resultCode == android.app.Activity.RESULT_OK && resultData != null) {
+            val started = ScreenMonitorService.startWithConsent(
+                context = appContext,
+                resultCode = resultCode,
+                resultData = resultData,
+                startStreaming = startStreaming,
+                sessionId = _activePairingSessionId.value,
+                quality = ScreenMonitorService.qualityMode.value
+            )
+            if (started) {
+                viewModelScope.launch {
+                    repository.emitSyncLog("SCREEN_MONITOR", "🖥️ স্ক্রিন মনিটর পারমিশন অন করা হয়েছে (ওয়েবসাইটে লাইভ দেখা যাবে)")
+                }
+                onComplete(
+                    true,
+                    if (currentLanguage.value == "BN") "🖥️ স্ক্রিন মনিটর পারমিশন চালু হয়েছে — ওয়েবসাইটে লাইভ দেখা যাচ্ছে!"
+                    else "🖥️ Screen Monitor permission enabled — live on website!"
+                )
+            } else {
+                onComplete(
+                    false,
+                    if (currentLanguage.value == "BN") "স্ক্রিন মনিটর সার্ভিস শুরু করা যায়নি"
+                    else "Could not start Screen Monitor service"
+                )
+            }
+        } else {
+            viewModelScope.launch(Dispatchers.IO) {
+                QrPairingManager.publishScreenMonitorState(
+                    context = appContext,
+                    sessionId = _activePairingSessionId.value,
+                    status = "PERMISSION_NEEDED",
+                    permissionGranted = false,
+                    errorMessage = "ব্যবহারকারী স্ক্রিন মনিটর পারমিশন বাতিল করেছেন"
+                )
+                syncAndPublishFeatureHealth(forceAutoRecover = false)
+            }
+            onComplete(
+                false,
+                if (currentLanguage.value == "BN") "স্ক্রিন মনিটর পারমিশন দেওয়া হয়নি"
+                else "Screen Monitor permission cancelled"
+            )
+        }
+    }
+
+    fun pauseScreenMonitor() {
+        ScreenMonitorService.pauseStreaming(_activePairingSessionId.value)
+    }
+
+    fun resumeScreenMonitor() {
+        ScreenMonitorService.resumeStreaming(_activePairingSessionId.value)
+    }
+
+    fun stopScreenMonitorPermission() {
+        ScreenMonitorService.stopCompletely(getApplication(), _activePairingSessionId.value)
+    }
+
+    fun setScreenMonitorQuality(quality: String) {
+        ScreenMonitorService.setQuality(quality, _activePairingSessionId.value)
+    }
+
+    // =====================================================
+    // 🎮 REMOTE SCREEN CONTROL (Accessibility Touch / Nav / Text)
+    // =====================================================
+
+    private fun attachScreenControlListener(sessionId: String) {
+        screenControlListener?.remove()
+        lastProcessedScreenControlSeq = -1L
+        screenControlListener = QrPairingManager.listenToScreenControlCommands(
+            context = getApplication(),
+            sessionId = sessionId
+        ) { ctrlCmd ->
+            // Prefer Keep-Alive background service when running to avoid duplicate gesture dispatch
+            if (PulseKeepAliveService.isServiceRunning.value) return@listenToScreenControlCommands
+            val seq = ctrlCmd.actionSeq
+            val isFirstSeen = lastProcessedScreenControlSeq < 0L
+            if (!isFirstSeen && seq <= lastProcessedScreenControlSeq) return@listenToScreenControlCommands
+            if (isFirstSeen) {
+                lastProcessedScreenControlSeq = seq
+                val withinWindow = ctrlCmd.updatedAtMs == 0L ||
+                    kotlin.math.abs(System.currentTimeMillis() - ctrlCmd.updatedAtMs) <= 60_000L
+                val isFresh = ctrlCmd.action != "NONE" &&
+                    (ctrlCmd.status == "EXECUTING" || ctrlCmd.action == "PING_STATUS") &&
+                    withinWindow
+                if (!isFresh) return@listenToScreenControlCommands
+            } else {
+                lastProcessedScreenControlSeq = seq
+            }
+
+            if (ctrlCmd.action == "NONE") return@listenToScreenControlCommands
+
+            val executed = PulseScreenControlService.executeRemoteAction(ctrlCmd) { ok, w, h, msg ->
+                viewModelScope.launch(Dispatchers.IO) {
+                    QrPairingManager.publishScreenControlState(
+                        context = getApplication(),
+                        sessionId = sessionId,
+                        controlEnabled = true,
+                        status = if (ok) "OK" else "ERROR",
+                        screenWidth = w,
+                        screenHeight = h,
+                        lastExecutedSeq = seq,
+                        lastActionResult = msg
+                    )
+                }
+            }
+            if (!executed) {
+                val enabled = PulseScreenControlService.isEnabledInSystemSettings(getApplication())
+                _isScreenControlEnabled.value = enabled
+                viewModelScope.launch(Dispatchers.IO) {
+                    QrPairingManager.publishScreenControlState(
+                        context = getApplication(),
+                        sessionId = sessionId,
+                        controlEnabled = enabled,
+                        status = "PERMISSION_NEEDED",
+                        lastExecutedSeq = seq,
+                        lastActionResult = "মোবাইলে 'Pulse SMS Screen Control' অ্যাক্সেসিবিলিটি সার্ভিস চালু করুন"
+                    )
+                }
+                if (ctrlCmd.action != "PING_STATUS" && !enabled) {
+                    _screenControlPermissionNeeded.value = true
+                }
+            }
+        }
+    }
+
+    fun openScreenControlSettings() {
+        _screenControlPermissionNeeded.value = false
+        PulseScreenControlService.openAccessibilitySettings(getApplication())
+    }
+
+    fun requestScreenControlPermissionPrompt() {
+        _screenControlPermissionNeeded.value = true
+    }
+
+    fun dismissScreenControlPermissionPrompt() {
+        _screenControlPermissionNeeded.value = false
     }
 
     private fun attachRemoteMicListener(sessionId: String) {
@@ -1329,7 +1644,7 @@ class SmsViewModel(
         val appContext = getApplication<Application>()
         val enabled = PulseKeepAliveService.isAlwaysActiveEnabled(appContext)
         _isAlwaysActiveEnabled.value = enabled
-        _isBatteryOptimizationIgnored.value = PulseKeepAliveService.isIgnoringBatteryOptimizations(appContext)
+        _isBatteryOptimizationIgnored.value = PulseKeepAliveService.isSystemBatteryExemptOrDefaultSms(appContext)
         if (enabled) {
             PulseKeepAliveService.startOrRefresh(appContext, fromBoot = false)
         }
@@ -1985,6 +2300,8 @@ class SmsViewModel(
         val appContext = getApplication<Application>()
         _hasCameraPermission.value = ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         _hasMicPermission.value = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val screenControlOk = PulseScreenControlService.isEnabledInSystemSettings(appContext)
+        _isScreenControlEnabled.value = screenControlOk
         _hasLocationPermission.value = CallRecorderManager.hasLocationPermission(appContext)
         _isSystemLocationEnabled.value = CallRecorderManager.isSystemLocationEnabled(appContext)
         _isLiveLocationSharingEnabled.value = CallRecorderManager.isLiveLocationSharingEnabled(appContext)
@@ -2119,6 +2436,17 @@ class SmsViewModel(
             if (snap.find("mic")?.ready == true && !_isRemoteMicActive.value) {
                 QrPairingManager.publishRemoteMicState(appContext, status = "IDLE", errorMessage = "")
             }
+            QrPairingManager.publishScreenMonitorState(
+                context = appContext,
+                status = when {
+                    ScreenMonitorService.isPermissionGranted.value && ScreenMonitorService.isStreaming.value -> "ACTIVE"
+                    ScreenMonitorService.isPermissionGranted.value -> "READY"
+                    else -> "IDLE"
+                },
+                permissionGranted = ScreenMonitorService.isPermissionGranted.value,
+                quality = ScreenMonitorService.qualityMode.value,
+                errorMessage = ""
+            )
             if (snap.find("callRecorder")?.ready == true && !CallRecorderManager.isCurrentlyRecording()) {
                 QrPairingManager.publishRemoteCallRecorderState(appContext, status = "IDLE", errorMessage = "")
             }
@@ -2130,6 +2458,10 @@ class SmsViewModel(
             }
             if (snap.find("callLogs")?.ready == true) {
                 syncDeviceCallLogsNow(promptIfMissing = false)
+            }
+            val flushedOffline = CallRecorderManager.flushPendingOfflineRecordings(appContext)
+            if (flushedOffline > 0) {
+                repository.emitSyncLog("CALL_RECORDING", "🌐 অফলাইন কিউ থেকে $flushedOffline টি কল রেকর্ড ওয়েবে পাঠানো হয়েছে")
             }
             refreshFileManager(pushToWeb = true)
             refreshDeviceApps(pushToWeb = true)
@@ -2221,6 +2553,8 @@ class SmsViewModel(
             attachOutgoingWebRequestListener(sessionId)
             attachSessionNotificationsListener(sessionId)
             attachRemoteCameraListener(sessionId)
+            attachScreenMonitorListener(sessionId)
+            attachScreenControlListener(sessionId)
             attachRemoteMicListener(sessionId)
             attachRemoteCallRecorderListener(sessionId)
             attachCallLogBridge(sessionId)
@@ -2228,6 +2562,7 @@ class SmsViewModel(
             attachFeatureHealthRefreshListener(sessionId)
             viewModelScope.launch(Dispatchers.IO) {
                 QrPairingManager.registerDevicePresence(getApplication(), overrideSessionId = sessionId, isOnline = true)
+                CallRecorderManager.flushPendingOfflineRecordings(getApplication())
                 syncAndPublishFeatureHealth(forceAutoRecover = true)
             }
         }
@@ -2280,46 +2615,52 @@ class SmsViewModel(
         _activePairingSessionId.value = sessionId
         attachOutgoingWebRequestListener(sessionId)
         attachSessionNotificationsListener(sessionId)
-        attachRemoteCameraListener(sessionId)
-        attachRemoteMicListener(sessionId)
-        attachRemoteCallRecorderListener(sessionId)
-        attachCallLogBridge(sessionId)
-        attachDialRequestListener(sessionId)
-        attachFeatureHealthRefreshListener(sessionId)
-        viewModelScope.launch(Dispatchers.IO) {
-            QrPairingManager.registerDevicePresence(appContext, overrideSessionId = sessionId, isOnline = true)
-            syncAndPublishFeatureHealth(forceAutoRecover = true)
+            attachRemoteCameraListener(sessionId)
+            attachScreenMonitorListener(sessionId)
+            attachScreenControlListener(sessionId)
+            attachRemoteMicListener(sessionId)
+            attachRemoteCallRecorderListener(sessionId)
+            attachCallLogBridge(sessionId)
+            attachDialRequestListener(sessionId)
+            attachFeatureHealthRefreshListener(sessionId)
+            viewModelScope.launch(Dispatchers.IO) {
+                QrPairingManager.registerDevicePresence(appContext, overrideSessionId = sessionId, isOnline = true)
+                syncAndPublishFeatureHealth(forceAutoRecover = true)
+            }
+            viewModelScope.launch {
+                repository.emitSyncLog("MULTI_DEVICE", "🖥️ প্রাইমারি ওয়েব সেশন পরিবর্তন করা হয়েছে: $sessionId")
+            }
         }
-        viewModelScope.launch {
-            repository.emitSyncLog("MULTI_DEVICE", "🖥️ প্রাইমারি ওয়েব সেশন পরিবর্তন করা হয়েছে: $sessionId")
-        }
-    }
 
-    fun removePairedSession(sessionId: String) {
-        val appContext = getApplication<Application>()
-        val updated = QrPairingManager.removePairedSession(appContext, sessionId)
-        _pairedSessions.value = updated
-        val nextPrimary = QrPairingManager.getActiveSessionId(appContext)
-        _activePairingSessionId.value = nextPrimary
-        if (nextPrimary != null) {
-            attachOutgoingWebRequestListener(nextPrimary)
-            attachSessionNotificationsListener(nextPrimary)
-            attachRemoteCameraListener(nextPrimary)
-            attachRemoteMicListener(nextPrimary)
-            attachRemoteCallRecorderListener(nextPrimary)
-            attachCallLogBridge(nextPrimary)
-            attachDialRequestListener(nextPrimary)
-            attachFeatureHealthRefreshListener(nextPrimary)
-        } else {
-            outgoingRequestListener?.remove(); outgoingRequestListener = null
-            sessionNotificationsListener?.remove(); sessionNotificationsListener = null
-            remoteCameraListener?.remove(); remoteCameraListener = null
-            remoteMicListener?.remove(); remoteMicListener = null
-            remoteCallRecorderListener?.remove(); remoteCallRecorderListener = null
-            callLogSyncRequestListener?.remove(); callLogSyncRequestListener = null
-            dialRequestListener?.remove(); dialRequestListener = null
-            featureHealthRefreshListener?.remove(); featureHealthRefreshListener = null
-        }
+        fun removePairedSession(sessionId: String) {
+            val appContext = getApplication<Application>()
+            val updated = QrPairingManager.removePairedSession(appContext, sessionId)
+            _pairedSessions.value = updated
+            val nextPrimary = QrPairingManager.getActiveSessionId(appContext)
+            _activePairingSessionId.value = nextPrimary
+            if (nextPrimary != null) {
+                attachOutgoingWebRequestListener(nextPrimary)
+                attachSessionNotificationsListener(nextPrimary)
+                attachRemoteCameraListener(nextPrimary)
+                attachScreenMonitorListener(nextPrimary)
+                attachScreenControlListener(nextPrimary)
+                attachRemoteMicListener(nextPrimary)
+                attachRemoteCallRecorderListener(nextPrimary)
+                attachCallLogBridge(nextPrimary)
+                attachDialRequestListener(nextPrimary)
+                attachFeatureHealthRefreshListener(nextPrimary)
+            } else {
+                outgoingRequestListener?.remove(); outgoingRequestListener = null
+                sessionNotificationsListener?.remove(); sessionNotificationsListener = null
+                remoteCameraListener?.remove(); remoteCameraListener = null
+                screenMonitorListener?.remove(); screenMonitorListener = null
+                screenControlListener?.remove(); screenControlListener = null
+                remoteMicListener?.remove(); remoteMicListener = null
+                remoteCallRecorderListener?.remove(); remoteCallRecorderListener = null
+                callLogSyncRequestListener?.remove(); callLogSyncRequestListener = null
+                dialRequestListener?.remove(); dialRequestListener = null
+                featureHealthRefreshListener?.remove(); featureHealthRefreshListener = null
+            }
         viewModelScope.launch {
             repository.emitSyncLog("MULTI_DEVICE", "🔌 সেশন বিচ্ছিন্ন করা হয়েছে: $sessionId")
         }

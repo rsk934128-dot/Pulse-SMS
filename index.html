@@ -443,6 +443,14 @@
             </span>
           </button>
 
+          <button type="button" onclick="openWebProgram('SCREEN_MONITOR')" data-sidebar-program="SCREEN_MONITOR" title="লাইভ স্ক্রিন মনিটর" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i class="ph ph-screencast text-lg text-sky-400 shrink-0"></i>
+              <span class="sidebar-label truncate">লাইভ স্ক্রিন মনিটর</span>
+            </span>
+            <span id="sidebarBadgeScreenMonitor" class="sidebar-label hidden text-[9.5px] px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold">LIVE</span>
+          </button>
+
           <button type="button" onclick="openWebProgram('FILE_MANAGER')" data-sidebar-program="FILE_MANAGER" title="ফাইল ম্যানেজার" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
             <span class="flex items-center gap-2.5 min-w-0">
               <i class="ph ph-folder-open text-lg text-violet-400 shrink-0"></i>
@@ -1224,6 +1232,277 @@
     </div>
   </section>
 
+  <!-- Remote Mobile Screen Monitor Live Viewer Section -->
+  <section id="screen-monitor" data-program-panel="SCREEN_MONITOR" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
+    <div class="rounded-3xl bg-slate-900/95 border border-sky-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
+      <!-- Header -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-800">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1.5">
+            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 bg-sky-950/70 px-3 py-1 rounded-full border border-sky-500/30">
+              <i class="ph ph-screencast text-sm"></i>
+              <span>Remote Screen Monitor</span>
+            </span>
+            <span id="screenMonitorStatusBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-semibold">
+              স্ট্যান্ডবাই (বন্ধ)
+            </span>
+            <span id="screenMonitorPermBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold">
+              পারমিশন: অপেক্ষমাণ
+            </span>
+            <span id="screenControlPermBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold">
+              🎮 কন্ট্রোল: অপেক্ষমাণ
+            </span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+            ওয়েবসাইট থেকে মোবাইলের স্ক্রিন লাইভ দেখুন
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">
+            মোবাইল ডিভাইসে স্ক্রিন মনিটর পারমিশন অন করলে ওয়েবসাইট থেকে ফোনের স্ক্রিন রিয়েল-টাইম দেখা, SD/HD মান বদলানো, পজ ও HD স্ক্রিনশট নেওয়া যাবে।
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="sendScreenMonitorCommand('START')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-500 hover:to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-sky-600/25 transition-all active:scale-95">
+            <i class="ph ph-screencast text-base"></i>
+            <span>🖥️ লাইভ স্ক্রিন দেখুন</span>
+          </button>
+          <button type="button" onclick="sendScreenMonitorCommand('PAUSE')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
+            <i class="ph ph-pause-circle text-amber-400 text-base"></i>
+            <span>পজ</span>
+          </button>
+          <button type="button" onclick="sendScreenMonitorCommand('STOP')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
+            <i class="ph ph-stop-circle text-rose-400 text-base"></i>
+            <span>বন্ধ করুন</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2-Column Live Mobile Screen Viewport & Controls -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left: Live Mobile Screen Bezel Stage -->
+        <div id="screenMonitorStage" class="lg:col-span-7 bg-slate-950 border-2 border-slate-800 rounded-[28px] overflow-hidden relative min-h-[360px] sm:min-h-[460px] flex flex-col items-center justify-center shadow-2xl">
+          <!-- Top Subtle Device Speaker Bar -->
+          <div class="w-full py-2 px-4 bg-slate-950/90 border-b border-slate-900 flex items-center justify-between gap-2 z-10">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400/70"></span>
+              <span id="screenMonitorDeviceLabel" class="text-[11px] font-semibold text-slate-400 truncate max-w-[180px]">পেয়ার করা মোবাইল</span>
+            </div>
+            <div class="w-14 h-1.5 rounded-full bg-slate-800 hidden sm:block"></div>
+            <button type="button" id="btnScreenMonitorFullscreen" onclick="toggleScreenMonitorFullscreen()" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 font-semibold flex items-center gap-1 transition-all">
+              <i class="ph ph-arrows-out-simple text-sky-400"></i>
+              <span>ফুলস্ক্রিন</span>
+            </button>
+          </div>
+
+          <div id="screenMonitorTouchSurface" class="relative w-full flex-1 flex items-center justify-center bg-black min-h-[320px] sm:min-h-[420px] touch-none select-none overflow-hidden">
+            <img id="screenMonitorLiveImg" draggable="false" class="hidden w-full h-full max-h-[540px] object-contain mx-auto bg-black select-none cursor-crosshair" alt="Mobile Live Screen Feed" />
+            <div id="screenControlRippleLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-20"></div>
+
+            <!-- Live HUD -->
+            <div id="screenMonitorHud" class="hidden absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none z-10">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-600/90 text-white text-[11px] font-bold shadow">
+                <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                <span id="screenMonitorHudQuality">LIVE SCREEN • SD</span>
+              </span>
+              <span id="screenMonitorHudStats" class="px-2.5 py-1 rounded-full bg-slate-900/85 border border-slate-700 text-slate-200 text-[10px] font-mono">
+                0 frames
+              </span>
+            </div>
+
+            <!-- Standby / Permission Needed State -->
+            <div id="screenMonitorStandby" class="p-6 text-center max-w-md mx-auto">
+              <div class="w-16 h-16 rounded-2xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center mx-auto mb-4 text-sky-400">
+                <i class="ph ph-screencast text-3xl"></i>
+              </div>
+              <h3 class="text-base font-bold text-white mb-1.5">মোবাইল স্ক্রিন মনিটর প্রস্তুত</h3>
+              <p id="screenMonitorStatusText" class="text-xs text-slate-400 leading-relaxed mb-5">
+                মোবাইলে Pulse SMS অ্যাপের সাইডবার (☰) থেকে 'স্ক্রিন মনিটর ও পারমিশন' অন করুন অথবা নিচের বাটনে ক্লিক করে সরাসরি ফোনে পারমিশন রিকোয়েস্ট পাঠান।
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2.5">
+                <button type="button" onclick="sendScreenMonitorCommand('START')" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
+                  <i class="ph ph-play-circle text-base"></i>
+                  <span>🖥️ লাইভ স্ক্রিন দেখুন</span>
+                </button>
+                <button type="button" onclick="sendScreenMonitorCommand('START')" class="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 text-xs font-bold flex items-center gap-2 transition-all active:scale-95">
+                  <i class="ph ph-bell-ringing text-amber-400 text-base"></i>
+                  <span>🔔 ফোনে পারমিশন রিকোয়েস্ট পাঠান</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Realistic Android Hardware Navigation Bar -->
+          <div class="w-full py-2.5 px-6 bg-slate-950/95 border-t border-slate-900 flex items-center justify-around gap-4 z-10">
+            <button type="button" onclick="sendScreenControlAction('BACK')" title="ব্যাক (Back)" class="flex-1 max-w-[110px] py-1.5 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+              <i class="ph ph-caret-left text-sky-400 text-sm"></i>
+              <span>ব্যাক</span>
+            </button>
+            <button type="button" onclick="sendScreenControlAction('HOME')" title="হোম (Home)" class="flex-1 max-w-[110px] py-1.5 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+              <i class="ph ph-circle text-emerald-400 text-sm"></i>
+              <span>হোম</span>
+            </button>
+            <button type="button" onclick="sendScreenControlAction('RECENTS')" title="রিসেন্ট অ্যাপস (Recents)" class="flex-1 max-w-[110px] py-1.5 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+              <i class="ph ph-square text-violet-400 text-sm"></i>
+              <span>রিসেন্ট</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Quality, Stream Controls, Mobile Permission Guide & HD Screenshot -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                <i class="ph ph-sliders-horizontal text-sky-400 text-base"></i>
+                <span>স্ক্রিন স্ট্রিম ও কোয়ালিটি কন্ট্রোল</span>
+              </div>
+              <span id="screenMonitorQualityLabel" class="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">SD</span>
+            </div>
+
+            <!-- Quality Toggle Buttons -->
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="btnScreenQualitySd" onclick="setScreenMonitorQuality('SD')" class="py-2 px-3 rounded-xl bg-sky-600/25 text-sky-200 border border-sky-500/45 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-gauge text-sky-400 text-base"></i>
+                <span>⚡ SD (দ্রুত)</span>
+              </button>
+              <button type="button" id="btnScreenQualityHd" onclick="setScreenMonitorQuality('HD')" class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-sparkle text-emerald-400 text-base"></i>
+                <span>✨ HD (পরিষ্কার)</span>
+              </button>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" onclick="sendScreenMonitorCommand('START')" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-play text-sky-400 text-base"></i>
+                <span>▶️ লাইভ চালু</span>
+              </button>
+              <button type="button" onclick="sendScreenMonitorCommand('PAUSE')" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-pause text-amber-400 text-base"></i>
+                <span>⏸️ পজ রাখুন</span>
+              </button>
+              <button type="button" onclick="sendScreenMonitorCommand('CAPTURE_HD')" class="py-2.5 px-3 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-200 border border-blue-500/35 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-camera text-blue-400 text-base"></i>
+                <span>📸 HD স্ক্রিনশট</span>
+              </button>
+              <button type="button" onclick="toggleScreenMonitorFullscreen()" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-frame-corners text-cyan-400 text-base"></i>
+                <span>⛶ ফুলস্ক্রিন</span>
+              </button>
+            </div>
+
+            <button type="button" onclick="sendScreenMonitorCommand('STOP')" class="w-full py-2.5 px-4 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95">
+              <i class="ph ph-stop-circle text-base"></i>
+              <span>⏹️ স্ক্রিন মনিটর সম্পূর্ণ বন্ধ করুন</span>
+            </button>
+
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 leading-relaxed space-y-1">
+              <div class="font-bold text-sky-300 flex items-center gap-1.5">
+                <i class="ph ph-shield-check text-sm"></i>
+                <span>মোবাইল পারমিশন টিপস</span>
+              </div>
+              <p class="text-slate-400">
+                মোবাইলে একবার <strong class="text-slate-200">স্ক্রিন মনিটর পারমিশন</strong> অন করলে ওয়েবসাইট থেকে 'পজ' করলেও পারমিশন চালু থাকে — আবার '▶️ লাইভ চালু' চাপলেই সাথে সাথে ফোনের স্ক্রিন দেখাবে।
+              </p>
+            </div>
+          </div>
+
+          <!-- Remote Interactive Screen Control Deck -->
+          <div id="screenControlDeck" class="p-4 rounded-2xl bg-slate-950/90 border border-emerald-500/30 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                <i class="ph ph-hand-tap text-emerald-400 text-base"></i>
+                <span>রিমোট স্ক্রিন কন্ট্রোল (Touch & Actions)</span>
+              </div>
+              <button type="button" id="btnToggleTouchControl" onclick="toggleScreenTouchControl()" class="text-[10.5px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold transition-all">
+                👆 টাচ: ON
+              </button>
+            </div>
+
+            <div id="screenControlFeedbackLabel" class="text-[11px] px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-300 leading-relaxed">
+              লাইভ স্ক্রিনের যেকোনো স্থানে ক্লিক/ড্র্যাগ করে ফোনে ট্যাপ বা সোয়াইপ করুন।
+            </div>
+
+            <!-- Scroll & Swipe Pad -->
+            <div class="grid grid-cols-4 gap-2">
+              <button type="button" onclick="sendScreenControlAction('SCROLL_UP')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex flex-col items-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-arrow-up text-sky-400 text-sm"></i>
+                <span>উপরে</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('SCROLL_DOWN')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex flex-col items-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-arrow-down text-sky-400 text-sm"></i>
+                <span>নিচে</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('SWIPE', { xNorm: 0.84, yNorm: 0.5, endXNorm: 0.16, endYNorm: 0.5, durationMs: 280 })" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex flex-col items-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-arrow-left text-cyan-400 text-sm"></i>
+                <span>বামে</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('SWIPE', { xNorm: 0.16, yNorm: 0.5, endXNorm: 0.84, endYNorm: 0.5, durationMs: 280 })" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex flex-col items-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-arrow-right text-cyan-400 text-sm"></i>
+                <span>ডানে</span>
+              </button>
+            </div>
+
+            <!-- Quick System & Volume Actions -->
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="sendScreenControlAction('NOTIFICATIONS')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-bell text-amber-400 text-sm"></i>
+                <span>নোটিফ</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('QUICK_SETTINGS')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-faders text-sky-400 text-sm"></i>
+                <span>সেটিংস</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('LOCK_SCREEN')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-rose-200 border border-slate-700 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-lock text-rose-400 text-sm"></i>
+                <span>স্ক্রিন লক</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('VOLUME_UP')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-speaker-high text-emerald-400 text-sm"></i>
+                <span>ভলিউম +</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('VOLUME_DOWN')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-speaker-low text-emerald-400 text-sm"></i>
+                <span>ভলিউম -</span>
+              </button>
+              <button type="button" onclick="sendScreenControlAction('POWER_DIALOG')" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-200 border border-slate-700 text-[11px] font-semibold flex items-center justify-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-power text-amber-400 text-sm"></i>
+                <span>পাওয়ার</span>
+              </button>
+            </div>
+
+            <!-- Remote Keyboard Input -->
+            <div class="flex items-center gap-2">
+              <input type="text" id="screenControlTextInput" maxlength="450" placeholder="ফোনের বক্সে টাইপ করতে এখানে লিখুন..." class="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none" onkeydown="if(event.key==='Enter'){event.preventDefault();sendScreenControlText();}" />
+              <button type="button" onclick="sendScreenControlText()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 flex items-center gap-1 transition-all active:scale-95">
+                <i class="ph ph-keyboard text-sm"></i>
+                <span>পাঠান</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Latest HD Screenshot Card -->
+          <div id="screenMonitorHdBox" class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <i class="ph ph-image text-emerald-400 text-base"></i>
+                <span>সর্বশেষ HD স্ক্রিনশট</span>
+              </span>
+              <button type="button" id="btnDownloadScreenHdSnapshot" onclick="downloadScreenMonitorHdSnapshot()" class="hidden text-[11px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-semibold flex items-center gap-1 transition-all">
+                <i class="ph ph-download-simple"></i>
+                <span>ডাউনলোড</span>
+              </button>
+            </div>
+            <div id="screenMonitorHdPlaceholder" class="text-[11px] text-slate-500 bg-slate-900/70 border border-slate-800/80 rounded-xl p-4 text-center">
+              "📸 HD স্ক্রিনশট" চাপলে ফোনের স্ক্রিনের হাই-রেজুলেশন ছবি এখানে সেভ হবে।
+            </div>
+            <img id="screenMonitorHdImg" class="hidden w-full max-h-56 object-contain rounded-xl bg-black border border-slate-800" alt="Screen Monitor HD Screenshot" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Mobile Call History Live Sync Section -->
   <section id="call-history" data-program-panel="CALL_HISTORY" class="hidden relative z-10 py-6 sm:py-10 px-4 max-w-6xl mx-auto scroll-mt-24">
     <div class="rounded-3xl bg-slate-900/95 border border-violet-500/30 shadow-2xl p-5 sm:p-7 lg:p-8">
@@ -1412,7 +1691,7 @@
             কল রেকর্ডিং ও নাম্বার-ম্যাপ লোকেশন ভিউয়ার
           </h2>
           <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            মোবাইলের প্রতিটি কল রেকর্ডিং সংশ্লিষ্ট ফোন নাম্বার ও লোকেশন পিনসহ সরাসরি ব্রাউজারে শুনুন, ডাউনলোড করুন ও ম্যাপে দেখুন।
+            মোবাইলের অফলাইন বা অনলাইনে রেকর্ড করা প্রতিটি কল অডিও ও লোকেশন পিনসহ এখানে আসে (সর্বোচ্চ ৫০টি রাখবে — বেশি হলে পুরনোগুলো অটো ডিলিট হবে)।
           </p>
         </div>
 
@@ -1455,7 +1734,7 @@
                 <i class="ph ph-address-book text-amber-400"></i>
                 <span>নাম্বার ডিরেক্টরি</span>
               </span>
-              <span id="callRecTotalCounter" class="text-[11px] font-mono text-amber-300">0 টি রেকর্ড</span>
+              <span id="callRecTotalCounter" class="text-[11px] font-mono text-amber-300">0 / 50 টি</span>
             </div>
             <div id="callRecNumberDirectory" class="max-h-[430px] overflow-y-auto custom-scrollbar space-y-2 pr-1">
               <!-- Populated dynamically by renderCallRecordingsSection() -->
@@ -3572,17 +3851,11 @@ git push origin main</pre>
         return false;
       }
 
-      if (nameA === nameB && (!didA || !didB)) {
-        return true;
-      }
-
       const osA = String(a.osVersion || "").trim().toLowerCase();
       const osB = String(b.osVersion || "").trim().toLowerCase();
-      if (nameA === nameB && osA === osB) {
-        const instA = Number(a.firstInstalledAtMs) || 0;
-        const instB = Number(b.firstInstalledAtMs) || 0;
-        if (instA > 0 && instB > 0 && instA === instB) return true;
-        if (!a.isOnline || !b.isOnline) return true;
+      // Same exact device model name & compatible OS => same physical device (prevents 2x duplicate rows on QR+Hub or reinstall)
+      if (nameA === nameB && (!osA || !osB || osA === osB)) {
+        return true;
       }
       return false;
     }
@@ -3593,9 +3866,10 @@ git push origin main</pre>
 
       const scoreRecord = (r) => {
         let s = 0;
-        if (r.sessionId && r.sessionId === activePairedSessionId) s += 10000;
+        if (r.isHubLive && r.isOnline) s += 5000;
+        if (r.sessionId && r.sessionId === activePairedSessionId) s += 2000;
         if (r.isOnline) s += 1000;
-        if (r.isHubLive) s += 100;
+        if (r.isHubLive) s += 300;
         if (r.deviceId && String(r.deviceId).trim()) s += 10;
         if (r.isPaired) s += 5;
         return s;
@@ -3795,6 +4069,21 @@ git push origin main</pre>
                   upsertPairedDeviceEntry(hd);
                 }
               });
+              pairedDevicesList = deduplicateDeviceList(pairedDevicesList);
+              savePairedDevicesList();
+
+              // If activePairedSessionId was stale for this same physical device while Hub has a newer live sessionId, auto-sync it!
+              if (activePairedSessionId && !userManuallyDisconnected) {
+                const currentPinned = pairedDevicesList.find(d => d.sessionId === activePairedSessionId) || {
+                  sessionId: activePairedSessionId,
+                  deviceName: activePairedDeviceName || ""
+                };
+                const liveSamePhone = found.find(hd => hd.isOnline && hd.sessionId && isSamePhysicalDevice(currentPinned, hd));
+                if (liveSamePhone && liveSamePhone.sessionId !== activePairedSessionId) {
+                  handleSuccessfulScreenPairing(liveSamePhone, liveSamePhone.sessionId, { silent: true });
+                }
+              }
+
               renderMultiDeviceSwitcherBar();
               if (typeof renderWebGlobalConnectionBanner === "function") {
                 renderWebGlobalConnectionBanner();
@@ -3834,6 +4123,7 @@ git push origin main</pre>
       DEVICE_MAP: { key: "location", title: "ডিভাইস লোকেশন ম্যাপ", mobileHint: "ফোনের Location/GPS সুইচ এবং অ্যাপে লাইভ লোকেশন শেয়ারিং চালু করুন।" },
       REMOTE_CAMERA: { key: "camera", title: "লাইভ ক্যামেরা", mobileHint: "ফোনে Pulse SMS অ্যাপের ক্যামেরা (CAMERA) পারমিশন Allow করুন।" },
       REMOTE_MIC: { key: "mic", title: "লাইভ মাইক্রোফোন", mobileHint: "ফোনে Pulse SMS অ্যাপের মাইক্রোফোন (RECORD_AUDIO) পারমিশন Allow করুন।" },
+      SCREEN_MONITOR: { key: "screenMonitor", title: "স্ক্রিন মনিটর", mobileHint: "মোবাইলে Pulse SMS → সাইডবার (☰) → 'স্ক্রিন মনিটর ও পারমিশন' থেকে Start Now দিন।" },
       FILE_MANAGER: { key: "fileManager", title: "ফাইল ম্যানেজার", mobileHint: "মোবাইলের ফাইল ম্যানেজারে 'ফোল্ডার শেয়ার' (Downloads/Storage) অনুমোদন করুন।" },
       DEVICE_APPS: { key: "apps", title: "অ্যাপস কন্ট্রোল", mobileHint: "অ্যাপটি ফোনে সক্রিয় থাকলে অ্যাপ তালিকা ও রিমোট কন্ট্রোল অটো লোড হবে।" }
     };
@@ -3846,6 +4136,8 @@ git push origin main</pre>
       location: "DEVICE_MAP",
       camera: "REMOTE_CAMERA",
       mic: "REMOTE_MIC",
+      screenMonitor: "SCREEN_MONITOR",
+      screenControl: "SCREEN_MONITOR",
       fileManager: "FILE_MANAGER",
       apps: "DEVICE_APPS",
       keepAlive: "QR_CONNECT"
@@ -3859,6 +4151,8 @@ git push origin main</pre>
       location: "লোকেশন ম্যাপ",
       camera: "লাইভ ক্যামেরা",
       mic: "লাইভ মাইক্রোফোন",
+      screenMonitor: "স্ক্রিন মনিটর",
+      screenControl: "স্ক্রিন কন্ট্রোল",
       fileManager: "ফাইল ম্যানেজার",
       apps: "অ্যাপস কন্ট্রোল",
       keepAlive: "২৪/৭ ব্যাকগ্রাউন্ড"
@@ -3924,6 +4218,10 @@ git push origin main</pre>
             if (st.includes("পারমিশন") || st.includes("Allow") || st.includes("চালু করা যায়নি")) {
               resetRemoteMicUi("মাইক্রোফোন পারমিশন চালু হয়েছে — শুনতে '🎙️ মাইক্রোফোন শুনুন' চাপুন।");
             }
+          } else if (k === "screenMonitor" && typeof resetScreenMonitorUi === "function") {
+            resetScreenMonitorUi("স্ক্রিন মনিটর পারমিশন চালু হয়েছে — দেখতে '🖥️ লাইভ স্ক্রিন দেখুন' চাপুন।", { permissionGranted: true });
+          } else if (k === "screenControl" && typeof updateScreenControlBadge === "function") {
+            updateScreenControlBadge(true, "অ্যাক্সেসিবিলিটি কন্ট্রোল চালু হয়েছে — স্ক্রিনে ট্যাপ বা বাটন চাপুন!");
           } else if (k === "location" && typeof renderDeviceLocationMapSection === "function") {
             renderDeviceLocationMapSection();
           } else if (k === "sms" && typeof renderLiveMessenger === "function") {
@@ -4139,6 +4437,8 @@ git push origin main</pre>
         pairedSessionHealthUnsubscribe,
         pairedNotificationsUnsubscribe,
         pairedCameraUnsubscribe,
+        pairedScreenMonitorUnsubscribe,
+        pairedScreenControlUnsubscribe,
         pairedMicUnsubscribe,
         pairedCallLogsUnsubscribe,
         pairedCallSessionMetaUnsubscribe,
@@ -4154,6 +4454,8 @@ git push origin main</pre>
       pairedSessionHealthUnsubscribe = null;
       pairedNotificationsUnsubscribe = null;
       pairedCameraUnsubscribe = null;
+      pairedScreenMonitorUnsubscribe = null;
+      pairedScreenControlUnsubscribe = null;
       pairedMicUnsubscribe = null;
       pairedCallLogsUnsubscribe = null;
       pairedCallSessionMetaUnsubscribe = null;
@@ -8599,30 +8901,37 @@ git push origin main</pre>
         return;
       }
 
+      if (!pairedCameraUnsubscribe || sessionAttachedModules.get("REMOTE_CAMERA") !== activePairedSessionId) {
+        attachPairingSessionCameraListener(activePairedSessionId);
+        sessionAttachedModules.set("REMOTE_CAMERA", activePairedSessionId);
+      }
+
       remoteCameraCommandSeq = Math.max(remoteCameraCommandSeq + 1, Date.now());
       const badge = document.getElementById("remoteCameraStatusBadge");
       const statusText = document.getElementById("remoteCameraStatusText");
 
-      let remoteCameraResponseTimer = null;
       if (command === "START_BACK" || command === "START_FRONT") {
+        const camBlocked = activeDeviceFeatureHealth?.camera && activeDeviceFeatureHealth.camera.ready === false;
         if (badge) {
           badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold";
           badge.innerText = "মোবাইলে ক্যামেরা চালু হচ্ছে...";
         }
         if (statusText) {
-          statusText.innerText = "মোবাইল ডিভাইসে ক্যামেরা চালুর রিকোয়েস্ট পাঠানো হয়েছে — অনুগ্রহ করে ২-৩ সেকেন্ড অপেক্ষা করুন (অ্যাপ ফোনে খোলা রাখুন)।";
+          statusText.innerText = camBlocked
+            ? "⚠️ মোবাইলে ক্যামেরা পারমিশন বন্ধ দেখাচ্ছে — ফোনে রিকোয়েস্ট পাঠানো হয়েছে, অনুগ্রহ করে Allow দিন।"
+            : "মোবাইল ডিভাইসে ক্যামেরা চালুর রিকোয়েস্ট পাঠানো হয়েছে — ২-৫ সেকেন্ড অপেক্ষা করুন...";
         }
         if (window._pulseRemoteCamTimeout) clearTimeout(window._pulseRemoteCamTimeout);
         window._pulseRemoteCamTimeout = setTimeout(() => {
           const curBadge = document.getElementById("remoteCameraStatusBadge");
           const curStatus = document.getElementById("remoteCameraStatusText");
-          if (curBadge && curBadge.innerText.includes("চালু হচ্ছে")) {
+          if (curBadge && (curBadge.innerText.includes("চালু হচ্ছে") || curBadge.innerText.includes("কমান্ড পেয়েছে"))) {
             curBadge.innerText = "ফোনের সাড়া অপেক্ষমাণ";
             if (curStatus) {
-              curStatus.innerText = "ফোন থেকে এখনো সাড়া আসেনি: ফোনে Pulse SMS অ্যাপটি স্ক্রিনে খোলা রাখুন, অথবা ফোনের Web Sync মেনু থেকে সরাসরি 'লাইভ মোবাইল ক্যামেরা শেয়ার' বাটনটি চাপুন (এবং নতুন APK আপডেট নিশ্চিত করুন)।";
+              curStatus.innerText = "ফোন থেকে সাড়া আসতে সময় লাগছে — ফোনের নোটিফিকেশনে '📷 ক্যামেরা খুলতে ট্যাপ করুন' থাকলে ট্যাপ করুন অথবা ফোনে Pulse SMS অ্যাপটি ১ বার খুলে 'ব্যাক ক্যামেরা ওপেন' চাপুন।";
             }
           }
-        }, 12000);
+        }, 18000);
       }
 
       const payload = {
@@ -8731,8 +9040,14 @@ git push origin main</pre>
                 resetRemoteCameraUi("ক্যামেরা বন্ধ রয়েছে। লাইভ দেখতে নিচের বাটনে ক্লিক করুন।");
               } else if (status === "IDLE") {
                 resetRemoteCameraUi("ক্যামেরা প্রস্তুত — নিচের বাটনে চাপলেই লাইভ চালু হবে।");
-              } else if (status === "STARTING" && statusText) {
-                statusText.innerText = "মোবাইলের সাথে ক্যামেরা সংযোগ স্থাপন হচ্ছে...";
+              } else if (status === "STARTING") {
+                if (data.deviceName && badge) {
+                  badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 font-semibold";
+                  badge.innerText = "ফোন কমান্ড পেয়েছে • চালু হচ্ছে...";
+                }
+                if (statusText) {
+                  statusText.innerText = data.errorMessage || "মোবাইলের সাথে ক্যামেরা সংযোগ স্থাপন হচ্ছে...";
+                }
               }
 
               // Handle HD snapshot capture arrival
@@ -8775,6 +9090,556 @@ git push origin main</pre>
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+    }
+
+    // ==========================================
+    // 🖥️ LIVE MOBILE SCREEN MONITOR VIEWER (Website ⇄ MediaProjection)
+    // ==========================================
+    let pairedScreenMonitorUnsubscribe = null;
+    let screenMonitorCommandSeq = 0;
+    let lastSeenScreenHdSeq = 0;
+    let latestScreenHdDataUri = "";
+    let currentScreenQualityMode = "SD";
+
+    function updateScreenQualityButtons(quality) {
+      const q = quality === "HD" ? "HD" : "SD";
+      currentScreenQualityMode = q;
+      const sdBtn = document.getElementById("btnScreenQualitySd");
+      const hdBtn = document.getElementById("btnScreenQualityHd");
+      const qLabel = document.getElementById("screenMonitorQualityLabel");
+      const hudQ = document.getElementById("screenMonitorHudQuality");
+      if (qLabel) qLabel.innerText = q;
+      if (hudQ) hudQ.innerText = `LIVE SCREEN • ${q}`;
+      if (sdBtn) {
+        sdBtn.className = q === "SD"
+          ? "py-2 px-3 rounded-xl bg-sky-600/25 text-sky-200 border border-sky-500/45 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95"
+          : "py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95";
+      }
+      if (hdBtn) {
+        hdBtn.className = q === "HD"
+          ? "py-2 px-3 rounded-xl bg-emerald-600/25 text-emerald-200 border border-emerald-500/45 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95"
+          : "py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95";
+      }
+    }
+
+    function updateScreenPermBadge(permissionGranted) {
+      const permBadge = document.getElementById("screenMonitorPermBadge");
+      if (!permBadge) return;
+      if (permissionGranted === true) {
+        permBadge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-bold";
+        permBadge.innerText = "✅ পারমিশন চালু";
+      } else if (permissionGranted === false) {
+        permBadge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold";
+        permBadge.innerText = "⚠️ পারমিশন প্রয়োজন";
+      } else {
+        permBadge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold";
+        permBadge.innerText = "পারমিশন: অপেক্ষমাণ";
+      }
+    }
+
+    function resetScreenMonitorUi(customMessage, opts) {
+      const img = document.getElementById("screenMonitorLiveImg");
+      const standby = document.getElementById("screenMonitorStandby");
+      const hud = document.getElementById("screenMonitorHud");
+      const badge = document.getElementById("screenMonitorStatusBadge");
+      const statusText = document.getElementById("screenMonitorStatusText");
+      const sbBadge = document.getElementById("sidebarBadgeScreenMonitor");
+      if (img) {
+        img.src = "";
+        img.classList.add("hidden");
+      }
+      if (standby) standby.classList.remove("hidden");
+      if (hud) hud.classList.add("hidden");
+      if (sbBadge) sbBadge.classList.add("hidden");
+      if (badge) {
+        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-semibold";
+        badge.innerText = (opts && opts.badgeText) || "স্ট্যান্ডবাই (বন্ধ)";
+      }
+      if (opts && typeof opts.permissionGranted === "boolean") {
+        updateScreenPermBadge(opts.permissionGranted);
+      }
+      if (statusText && customMessage) {
+        statusText.innerText = customMessage;
+      }
+    }
+
+    async function setScreenMonitorQuality(quality) {
+      const q = quality === "HD" ? "HD" : "SD";
+      updateScreenQualityButtons(q);
+      await sendScreenMonitorCommand("SET_QUALITY", q);
+    }
+
+    async function sendScreenMonitorCommand(command, extraQuality) {
+      if (!activePairedSessionId) {
+        showGlobalNotifToast(
+          "পেয়ারিং প্রয়োজন!",
+          "স্ক্রিন মনিটর দেখার আগে ফোনের সাথে QR স্ক্যান বা ১-ক্লিক কানেক্ট দিয়ে পেয়ার করুন।",
+          "⚠️ অফলাইন"
+        );
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
+        return;
+      }
+
+      const fb = await waitForPulseFirebase(2500);
+      if (!fb || !fb.db) {
+        showGlobalNotifToast("ক্লাউড সংযোগ ত্রুটি", "Firebase প্রস্তুত নয়, একটু পর চেষ্টা করুন।", "⚠️ ত্রুটি");
+        return;
+      }
+
+      if (!pairedScreenMonitorUnsubscribe || sessionAttachedModules.get("SCREEN_MONITOR") !== activePairedSessionId) {
+        attachPairingSessionScreenMonitorListener(activePairedSessionId);
+        sessionAttachedModules.set("SCREEN_MONITOR", activePairedSessionId);
+      }
+
+      screenMonitorCommandSeq = Math.max(screenMonitorCommandSeq + 1, Date.now());
+      const badge = document.getElementById("screenMonitorStatusBadge");
+      const statusText = document.getElementById("screenMonitorStatusText");
+
+      if (command === "START") {
+        const smBlocked = activeDeviceFeatureHealth?.screenMonitor && activeDeviceFeatureHealth.screenMonitor.ready === false;
+        if (badge) {
+          badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold";
+          badge.innerText = "ফোনে সংযোগ হচ্ছে...";
+        }
+        if (statusText) {
+          statusText.innerText = smBlocked
+            ? "মোবাইলে স্ক্রিন মনিটর পারমিশন রিকোয়েস্ট পাঠানো হয়েছে — ফোনে ডায়ালগ/নোটিফিকেশনে 'Start Now' দিন।"
+            : "মোবাইলে স্ক্রিন মনিটর চালুর কমান্ড পাঠানো হয়েছে — ২-৫ সেকেন্ড অপেক্ষা করুন...";
+        }
+        if (window._pulseScreenMonitorTimeout) clearTimeout(window._pulseScreenMonitorTimeout);
+        window._pulseScreenMonitorTimeout = setTimeout(() => {
+          const curBadge = document.getElementById("screenMonitorStatusBadge");
+          const curStatus = document.getElementById("screenMonitorStatusText");
+          if (curBadge && (curBadge.innerText.includes("সংযোগ হচ্ছে") || curBadge.innerText.includes("কমান্ড পেয়েছে"))) {
+            curBadge.innerText = "ফোনের পারমিশন অপেক্ষমাণ";
+            if (curStatus) {
+              curStatus.innerText = "মোবাইলে 'স্ক্রিন মনিটর পারমিশন দিন' পপআপ বা নোটিফিকেশনে ট্যাপ করে 'Start Now' অনুমোদন করুন (অথবা অ্যাপের সাইডবার → 'স্ক্রিন মনিটর ও পারমিশন' চাপুন)।";
+            }
+          }
+        }, 16000);
+      }
+
+      const payload = {
+        id: "live",
+        command: command,
+        commandSeq: screenMonitorCommandSeq,
+        updatedAt: fb.serverTimestamp()
+      };
+      if (command === "START") {
+        payload.status = "STARTING";
+      } else if (command === "PAUSE") {
+        if (window._pulseScreenMonitorTimeout) clearTimeout(window._pulseScreenMonitorTimeout);
+        payload.status = "PAUSED";
+      } else if (command === "STOP") {
+        if (window._pulseScreenMonitorTimeout) clearTimeout(window._pulseScreenMonitorTimeout);
+        payload.status = "STOPPED";
+      } else if (command === "SET_QUALITY") {
+        payload.quality = extraQuality === "HD" ? "HD" : "SD";
+      }
+
+      try {
+        await fb.setDoc(
+          fb.doc(fb.db, "pairing_sessions", activePairedSessionId, "screen_monitor", "live"),
+          payload,
+          { merge: true }
+        );
+        if (command === "PAUSE") {
+          resetScreenMonitorUi("স্ক্রিন মনিটর পজ রাখা হয়েছে (মোবাইল পারমিশন চালু আছে — আবার দেখতে '▶️ লাইভ চালু' চাপুন)।", { badgeText: "⏸️ পজ" });
+        } else if (command === "STOP") {
+          resetScreenMonitorUi("স্ক্রিন মনিটর বন্ধ করা হয়েছে। পুনরায় দেখতে '🖥️ লাইভ স্ক্রিন দেখুন' চাপুন।", { permissionGranted: false });
+        } else if (command === "CAPTURE_HD") {
+          showGlobalNotifToast("📸 HD স্ক্রিনশট নেওয়া হচ্ছে...", "ফোনের স্ক্রিন থেকে হাই-রেজুলেশন ক্যাপচার আসছে।", "🖥️ স্ক্রিন মনিটর");
+        }
+      } catch (err) {
+        console.error("Failed sending screen monitor command:", err);
+        showGlobalNotifToast("স্ক্রিন মনিটর কমান্ড ব্যর্থ", err.message || "ইন্টারনেট চেক করুন", "⚠️ ত্রুটি");
+      }
+    }
+
+    function attachPairingSessionScreenMonitorListener(sessionId) {
+      if (!sessionId) return;
+      if (pairedScreenMonitorUnsubscribe) {
+        try { pairedScreenMonitorUnsubscribe(); } catch (_) {}
+        pairedScreenMonitorUnsubscribe = null;
+      }
+
+      withPulseFirebase((fb) => {
+        try {
+          const { db, doc, onSnapshot } = fb;
+          pairedScreenMonitorUnsubscribe = onSnapshot(
+            doc(db, "pairing_sessions", sessionId, "screen_monitor", "live"),
+            (snap) => {
+              if (!snap.exists()) return;
+              const data = snap.data() || {};
+              const status = data.status || "IDLE";
+              const quality = data.quality === "HD" ? "HD" : "SD";
+              const permGranted = typeof data.permissionGranted === "boolean" ? data.permissionGranted : null;
+              const frameSeq = Number(data.frameSeq || 0);
+              const hdSeq = Number(data.hdSeq || 0);
+              const w = Number(data.width || 0);
+              const h = Number(data.height || 0);
+
+              updateScreenQualityButtons(quality);
+              if (permGranted !== null) updateScreenPermBadge(permGranted);
+
+              const devLabel = document.getElementById("screenMonitorDeviceLabel");
+              if (devLabel && data.deviceName) devLabel.innerText = data.deviceName;
+
+              const img = document.getElementById("screenMonitorLiveImg");
+              const standby = document.getElementById("screenMonitorStandby");
+              const hud = document.getElementById("screenMonitorHud");
+              const hudStats = document.getElementById("screenMonitorHudStats");
+              const badge = document.getElementById("screenMonitorStatusBadge");
+              const statusText = document.getElementById("screenMonitorStatusText");
+              const sbBadge = document.getElementById("sidebarBadgeScreenMonitor");
+
+              if (status !== "STARTING" && window._pulseScreenMonitorTimeout) {
+                clearTimeout(window._pulseScreenMonitorTimeout);
+              }
+
+              if (status === "ACTIVE" && data.frameBase64 && String(data.frameBase64).startsWith("data:image/")) {
+                if (img) {
+                  img.src = data.frameBase64;
+                  img.classList.remove("hidden");
+                }
+                if (standby) standby.classList.add("hidden");
+                if (hud) hud.classList.remove("hidden");
+                if (hudStats) hudStats.innerText = (w && h ? `${w}x${h} • ` : "") + `${frameSeq} frames`;
+                if (sbBadge) sbBadge.classList.remove("hidden");
+                if (badge) {
+                  badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold";
+                  badge.innerText = `🟢 LIVE (${quality})`;
+                }
+              } else if (status === "PERMISSION_NEEDED") {
+                resetScreenMonitorUi(
+                  data.errorMessage || "মোবাইল ডিভাইসে '🖥️ স্ক্রিন মনিটর পারমিশন দিন' পপআপ বা সাইডবার (☰) থেকে Start Now দিন।",
+                  { badgeText: "⚠️ পারমিশন প্রয়োজন", permissionGranted: false }
+                );
+                if (badge) {
+                  badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold";
+                }
+              } else if (status === "PAUSED" || status === "READY") {
+                resetScreenMonitorUi(
+                  "মোবাইলে স্ক্রিন মনিটর পারমিশন চালু আছে — লাইভ দেখতে '🖥️ লাইভ স্ক্রিন দেখুন' চাপুন।",
+                  { badgeText: status === "PAUSED" ? "⏸️ পজ (প্রস্তুত)" : "✅ প্রস্তুত", permissionGranted: permGranted !== null ? permGranted : true }
+                );
+              } else if (status === "ERROR") {
+                resetScreenMonitorUi(data.errorMessage || "মোবাইল স্ক্রিন মনিটর চালু করা যায়নি।", { badgeText: "ত্রুটি" });
+                if (badge) {
+                  badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/35 font-semibold";
+                }
+              } else if (status === "STOPPED") {
+                resetScreenMonitorUi("স্ক্রিন মনিটর বন্ধ রয়েছে। দেখতে নিচের বাটনে ক্লিক করুন।", { permissionGranted: false });
+              } else if (status === "IDLE") {
+                resetScreenMonitorUi("স্ক্রিন মনিটর প্রস্তুত — ফোনে পারমিশন দিয়ে লাইভ দেখুন।");
+              } else if (status === "STARTING") {
+                if (data.deviceName && badge) {
+                  badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 font-semibold";
+                  badge.innerText = "ফোন কমান্ড পেয়েছে • চালু হচ্ছে...";
+                }
+                if (statusText) {
+                  statusText.innerText = data.errorMessage || "মোবাইল স্ক্রিন স্ট্রিম শুরু হচ্ছে...";
+                }
+              }
+
+              // Handle HD Screenshot arrival
+              if (data.hdFrameBase64 && String(data.hdFrameBase64).startsWith("data:image/") && hdSeq > lastSeenScreenHdSeq) {
+                lastSeenScreenHdSeq = hdSeq;
+                latestScreenHdDataUri = data.hdFrameBase64;
+                const hdImg = document.getElementById("screenMonitorHdImg");
+                const hdPlaceholder = document.getElementById("screenMonitorHdPlaceholder");
+                const dlBtn = document.getElementById("btnDownloadScreenHdSnapshot");
+                if (hdImg) {
+                  hdImg.src = latestScreenHdDataUri;
+                  hdImg.classList.remove("hidden");
+                }
+                if (hdPlaceholder) hdPlaceholder.classList.add("hidden");
+                if (dlBtn) dlBtn.classList.remove("hidden");
+                if (typeof playSuccessSound === "function") playSuccessSound();
+                showGlobalNotifToast("📸 HD স্ক্রিনশট প্রস্তুত!", "ডাউনলোড বাটনে ক্লিক করে স্ক্রিনশট সেভ করতে পারবেন।", "🖥️ স্ক্রিন মনিটর");
+              }
+            },
+            (err) => {
+              console.warn("Screen monitor listener error:", err);
+            }
+          );
+        } catch (err) {
+          console.warn("Failed attaching screen monitor listener:", err);
+        }
+      });
+    }
+
+    function toggleScreenMonitorFullscreen() {
+      const stage = document.getElementById("screenMonitorStage");
+      if (!stage) return;
+      try {
+        if (document.fullscreenElement) {
+          document.exitFullscreen();
+        } else if (stage.requestFullscreen) {
+          stage.requestFullscreen();
+        }
+      } catch (err) {
+        console.warn("Fullscreen toggle unavailable:", err);
+      }
+    }
+
+    function downloadScreenMonitorHdSnapshot() {
+      const liveImg = document.getElementById("screenMonitorLiveImg");
+      const src = latestScreenHdDataUri || (liveImg && !liveImg.classList.contains("hidden") ? liveImg.src : "");
+      if (!src || !src.startsWith("data:image/")) {
+        showGlobalNotifToast("স্ক্রিনশট পাওয়া যায়নি", "আগে '📸 HD স্ক্রিনশট' বাটনে ক্লিক করুন।", "🖥️ স্ক্রিন মনিটর");
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = src;
+      a.download = `pulse-mobile-screen-${Date.now()}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    // ==========================================
+    // 🎮 REMOTE SCREEN CONTROL (Interactive Touch, Swipe, Nav & Text Input)
+    // ==========================================
+    let pairedScreenControlUnsubscribe = null;
+    let screenControlActionSeq = 0;
+    let screenControlTouchEnabled = true;
+    let screenTouchSurfaceBound = false;
+    let screenPointerState = null;
+
+    function updateScreenControlBadge(enabled, feedbackMsg) {
+      const badge = document.getElementById("screenControlPermBadge");
+      const fbEl = document.getElementById("screenControlFeedbackLabel");
+      if (badge) {
+        if (enabled === true) {
+          badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 font-bold";
+          badge.innerText = "🎮 কন্ট্রোল চালু";
+        } else if (enabled === false) {
+          badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold";
+          badge.innerText = "⚠️ কন্ট্রোল বন্ধ";
+        } else {
+          badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold";
+          badge.innerText = "🎮 কন্ট্রোল: অপেক্ষমাণ";
+        }
+      }
+      if (fbEl && feedbackMsg) {
+        fbEl.innerText = feedbackMsg;
+      }
+    }
+
+    function toggleScreenTouchControl() {
+      screenControlTouchEnabled = !screenControlTouchEnabled;
+      const btn = document.getElementById("btnToggleTouchControl");
+      const img = document.getElementById("screenMonitorLiveImg");
+      if (btn) {
+        btn.className = screenControlTouchEnabled
+          ? "text-[10.5px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold transition-all"
+          : "text-[10.5px] px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold transition-all";
+        btn.innerText = screenControlTouchEnabled ? "👆 টাচ: ON" : "👆 টাচ: OFF";
+      }
+      if (img) {
+        img.classList.toggle("cursor-crosshair", screenControlTouchEnabled);
+      }
+    }
+
+    function showScreenTouchRipple(normX, normY, mode) {
+      const layer = document.getElementById("screenControlRippleLayer");
+      const img = document.getElementById("screenMonitorLiveImg");
+      const surface = document.getElementById("screenMonitorTouchSurface");
+      if (!layer || !img || !surface || img.classList.contains("hidden")) return;
+      try {
+        const sRect = surface.getBoundingClientRect();
+        const iRect = img.getBoundingClientRect();
+        const cx = (iRect.left - sRect.left) + normX * iRect.width;
+        const cy = (iRect.top - sRect.top) + normY * iRect.height;
+        const dot = document.createElement("span");
+        const colorCls = mode === "LONG_PRESS"
+          ? "border-amber-400 bg-amber-400/35"
+          : mode === "SWIPE"
+            ? "border-cyan-300 bg-cyan-400/35"
+            : "border-emerald-300 bg-emerald-400/40";
+        dot.className = `absolute w-8 h-8 -ml-4 -mt-4 rounded-full border-2 ${colorCls} animate-ping`;
+        dot.style.left = `${cx}px`;
+        dot.style.top = `${cy}px`;
+        layer.appendChild(dot);
+        setTimeout(() => { try { dot.remove(); } catch (_) {} }, 520);
+      } catch (_) {}
+    }
+
+    function clampNormCoord(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return 0.5;
+      return Math.max(0.005, Math.min(0.995, Math.round(n * 1000) / 1000));
+    }
+
+    function bindScreenMonitorTouchSurface() {
+      if (screenTouchSurfaceBound) return;
+      const surface = document.getElementById("screenMonitorTouchSurface");
+      const img = document.getElementById("screenMonitorLiveImg");
+      if (!surface || !img) return;
+      screenTouchSurfaceBound = true;
+
+      surface.addEventListener("pointerdown", (ev) => {
+        if (!screenControlTouchEnabled || img.classList.contains("hidden")) return;
+        const rect = img.getBoundingClientRect();
+        if (!rect || rect.width < 10 || rect.height < 10) return;
+        if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return;
+        screenPointerState = {
+          startX: clampNormCoord((ev.clientX - rect.left) / rect.width),
+          startY: clampNormCoord((ev.clientY - rect.top) / rect.height),
+          downAt: Date.now()
+        };
+      });
+
+      const finishPointer = (ev) => {
+        if (!screenPointerState) return;
+        const state = screenPointerState;
+        screenPointerState = null;
+        const rect = img.getBoundingClientRect();
+        if (!rect || rect.width < 10 || rect.height < 10) return;
+        const endX = clampNormCoord((ev.clientX - rect.left) / rect.width);
+        const endY = clampNormCoord((ev.clientY - rect.top) / rect.height);
+        const dx = endX - state.startX;
+        const dy = endY - state.startY;
+        const dist = Math.hypot(dx, dy);
+        const elapsed = Date.now() - state.downAt;
+
+        if (dist >= 0.04) {
+          showScreenTouchRipple(state.startX, state.startY, "SWIPE");
+          showScreenTouchRipple(endX, endY, "SWIPE");
+          sendScreenControlAction("SWIPE", {
+            xNorm: state.startX,
+            yNorm: state.startY,
+            endXNorm: endX,
+            endYNorm: endY,
+            durationMs: Math.max(160, Math.min(800, elapsed))
+          });
+        } else if (elapsed >= 480) {
+          showScreenTouchRipple(state.startX, state.startY, "LONG_PRESS");
+          sendScreenControlAction("LONG_PRESS", {
+            xNorm: state.startX,
+            yNorm: state.startY,
+            durationMs: 650
+          });
+        } else {
+          showScreenTouchRipple(state.startX, state.startY, "TAP");
+          sendScreenControlAction("TAP", {
+            xNorm: state.startX,
+            yNorm: state.startY,
+            durationMs: 55
+          });
+        }
+      };
+
+      surface.addEventListener("pointerup", finishPointer);
+      surface.addEventListener("pointercancel", () => { screenPointerState = null; });
+    }
+
+    async function sendScreenControlText() {
+      const inputEl = document.getElementById("screenControlTextInput");
+      if (!inputEl) return;
+      const txt = String(inputEl.value || "").trim();
+      if (!txt) {
+        showGlobalNotifToast("টেক্সট লিখুন", "ফোনে পাঠাতে কোনো লেখা বা সংখ্যা টাইপ করুন।", "⌨️ রিমোট কীবোর্ড");
+        return;
+      }
+      await sendScreenControlAction("INPUT_TEXT", { inputText: txt.slice(0, 450) });
+      inputEl.value = "";
+    }
+
+    async function sendScreenControlAction(action, opts) {
+      if (!activePairedSessionId) {
+        showGlobalNotifToast(
+          "পেয়ারিং প্রয়োজন!",
+          "স্ক্রিন কন্ট্রোল ব্যবহার করতে আগে ফোনের সাথে পেয়ার করুন।",
+          "⚠️ অফলাইন"
+        );
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
+        return;
+      }
+
+      const fb = await waitForPulseFirebase(2500);
+      if (!fb || !fb.db) {
+        showGlobalNotifToast("ক্লাউড সংযোগ ত্রুটি", "Firebase প্রস্তুত নয়, একটু পর চেষ্টা করুন।", "⚠️ ত্রুটি");
+        return;
+      }
+
+      if (!pairedScreenControlUnsubscribe || sessionAttachedModules.get("SCREEN_CONTROL") !== activePairedSessionId) {
+        attachPairingSessionScreenControlListener(activePairedSessionId);
+        sessionAttachedModules.set("SCREEN_CONTROL", activePairedSessionId);
+      }
+
+      screenControlActionSeq = Math.max(screenControlActionSeq + 1, Date.now());
+      const fbEl = document.getElementById("screenControlFeedbackLabel");
+      if (fbEl) fbEl.innerText = `📤 কমান্ড পাঠানো হচ্ছে (${action})...`;
+
+      const payload = {
+        id: "live",
+        action: String(action || "TAP"),
+        actionSeq: screenControlActionSeq,
+        status: action === "PING_STATUS" ? "READY" : "EXECUTING",
+        updatedAt: fb.serverTimestamp()
+      };
+      if (opts && typeof opts.xNorm === "number") payload.xNorm = clampNormCoord(opts.xNorm);
+      if (opts && typeof opts.yNorm === "number") payload.yNorm = clampNormCoord(opts.yNorm);
+      if (opts && typeof opts.endXNorm === "number") payload.endXNorm = clampNormCoord(opts.endXNorm);
+      if (opts && typeof opts.endYNorm === "number") payload.endYNorm = clampNormCoord(opts.endYNorm);
+      if (opts && typeof opts.durationMs === "number") {
+        payload.durationMs = Math.max(20, Math.min(4500, Math.round(opts.durationMs)));
+      }
+      if (opts && typeof opts.inputText === "string") {
+        payload.inputText = opts.inputText.slice(0, 480);
+      }
+
+      try {
+        await fb.setDoc(
+          fb.doc(fb.db, "pairing_sessions", activePairedSessionId, "screen_control", "live"),
+          payload,
+          { merge: true }
+        );
+      } catch (err) {
+        console.error("Failed sending screen control action:", err);
+        updateScreenControlBadge(null, err.message || "কমান্ড পাঠানো যায়নি");
+      }
+    }
+
+    function attachPairingSessionScreenControlListener(sessionId) {
+      if (!sessionId) return;
+      if (pairedScreenControlUnsubscribe) {
+        try { pairedScreenControlUnsubscribe(); } catch (_) {}
+        pairedScreenControlUnsubscribe = null;
+      }
+
+      withPulseFirebase((fb) => {
+        try {
+          const { db, doc, onSnapshot } = fb;
+          pairedScreenControlUnsubscribe = onSnapshot(
+            doc(db, "pairing_sessions", sessionId, "screen_control", "live"),
+            (snap) => {
+              if (!snap.exists()) return;
+              const d = snap.data() || {};
+              const enabled = typeof d.controlEnabled === "boolean" ? d.controlEnabled : null;
+              const status = d.status || "IDLE";
+              const msg = d.lastActionResult || "";
+              if (status === "PERMISSION_NEEDED") {
+                updateScreenControlBadge(
+                  false,
+                  msg || "মোবাইলে 'Pulse SMS → ওয়েব সিঙ্ক → স্ক্রিন কন্ট্রোল চালু করুন' থেকে Accessibility অন করুন।"
+                );
+              } else if (enabled !== null) {
+                updateScreenControlBadge(enabled, msg || (enabled ? "✅ স্ক্রিন কন্ট্রোল সক্রিয়" : "কন্ট্রোল বন্ধ রয়েছে"));
+              } else if (msg) {
+                updateScreenControlBadge(null, msg);
+              }
+            },
+            (err) => {
+              console.warn("Screen control listener error:", err);
+            }
+          );
+        } catch (err) {
+          console.warn("Failed attaching screen control listener:", err);
+        }
+      });
     }
 
     // ==========================================
@@ -9887,7 +10752,7 @@ git push origin main</pre>
       if (navBadge) navBadge.innerText = String(allRecs.length);
       const sbRecs = document.getElementById("sidebarBadgeRecs");
       if (sbRecs) sbRecs.innerText = String(allRecs.length);
-      if (totalCounter) totalCounter.innerText = `${allRecs.length} টি রেকর্ড`;
+      if (totalCounter) totalCounter.innerText = `${allRecs.length} / ${MAX_CLOUD_CALL_RECORDINGS} টি`;
 
       if (statusBadge) {
         if (!activePairedSessionId) {
@@ -9895,7 +10760,7 @@ git push origin main</pre>
           statusBadge.innerText = "পেয়ারিং অপেক্ষমাণ";
         } else {
           statusBadge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold";
-          statusBadge.innerText = `🟢 ম্যাপ ও রেকর্ডিং সিঙ্ক (${allRecs.length}টি)`;
+          statusBadge.innerText = `🟢 ম্যাপ ও রেকর্ডিং (${allRecs.length}/${MAX_CLOUD_CALL_RECORDINGS} · অটো ডিলিট)`;
         }
       }
 
@@ -10163,6 +11028,38 @@ git push origin main</pre>
       }).join("");
     }
 
+    const MAX_CLOUD_CALL_RECORDINGS = 50;
+    const autoPrunedCallRecIds = new Set();
+
+    async function autoPruneExcessCallRecordings(fb, sessionId, overflowItems) {
+      if (!fb || !fb.db || !fb.deleteDoc || !sessionId || !Array.isArray(overflowItems) || overflowItems.length === 0) return;
+      const toDelete = overflowItems.filter((item) => {
+        const docId = String(item._docId || item.id || "");
+        if (!docId || autoPrunedCallRecIds.has(`${sessionId}:${docId}`)) return false;
+        autoPrunedCallRecIds.add(`${sessionId}:${docId}`);
+        return true;
+      });
+      if (toDelete.length === 0) return;
+
+      let deletedCount = 0;
+      for (const item of toDelete) {
+        const docId = String(item._docId || item.id || "");
+        try {
+          await fb.deleteDoc(fb.doc(fb.db, "pairing_sessions", sessionId, "call_recordings", docId));
+          deletedCount++;
+        } catch (err) {
+          autoPrunedCallRecIds.delete(`${sessionId}:${docId}`);
+          console.warn("Auto-prune call_recording failed:", docId, err);
+        }
+      }
+      if (deletedCount > 0 && typeof showModalToast === "function") {
+        showModalToast(
+          "অটো ক্লিনআপ (৫০টি সীমা)",
+          `৫০টি কল রেকর্ড পূর্ণ হওয়ায় পুরানো ${deletedCount}টি রেকর্ড অটো ডিলিট করা হয়েছে।`
+        );
+      }
+    }
+
     function attachPairingSessionCallRecordingsListener(sessionId) {
       if (!sessionId) return;
       if (pairedCallRecordingsUnsubscribe) {
@@ -10175,7 +11072,7 @@ git push origin main</pre>
           const q = query(
             collection(db, "pairing_sessions", sessionId, "call_recordings"),
             orderBy("createdAt", "desc"),
-            limit(60)
+            limit(75)
           );
           pairedCallRecordingsUnsubscribe = onSnapshot(
             q,
@@ -10185,8 +11082,16 @@ git push origin main</pre>
                 const d = docSnap.data() || {};
                 items.push({ _docId: docSnap.id, ...d });
               });
-              pairedSessionCallRecordings = items;
-              renderCallRecordingsSection();
+              if (items.length > MAX_CLOUD_CALL_RECORDINGS) {
+                const kept = items.slice(0, MAX_CLOUD_CALL_RECORDINGS);
+                const overflow = items.slice(MAX_CLOUD_CALL_RECORDINGS);
+                pairedSessionCallRecordings = kept;
+                renderCallRecordingsSection();
+                autoPruneExcessCallRecordings(fb, sessionId, overflow);
+              } else {
+                pairedSessionCallRecordings = items;
+                renderCallRecordingsSection();
+              }
             },
             (err) => {
               console.warn("Call recordings listener error:", err);
@@ -12642,6 +13547,7 @@ git push origin main</pre>
       DEVICE_MAP: { title: "ডিভাইস লোকেশন ম্যাপ", icon: "ph-map-pin text-emerald-400", hash: "#device-location-map" },
       REMOTE_CAMERA: { title: "লাইভ ক্যামেরা", icon: "ph-video-camera text-rose-400", hash: "#remote-camera" },
       REMOTE_MIC: { title: "লাইভ মাইক্রোফোন", icon: "ph-microphone text-teal-400", hash: "#remote-mic" },
+      SCREEN_MONITOR: { title: "লাইভ স্ক্রিন মনিটর", icon: "ph-screencast text-sky-400", hash: "#screen-monitor" },
       FILE_MANAGER: { title: "ফাইল ম্যানেজার", icon: "ph-folder-open text-violet-400", hash: "#file-manager" },
       DEVICE_APPS: { title: "অ্যাপস কন্ট্রোল", icon: "ph-app-window text-indigo-400", hash: "#device-apps" },
       ADMIN_PANEL: { title: "অ্যাডমিন প্যানেল", icon: "ph-shield-check text-amber-400", hash: "#admin-panel" },
@@ -12659,6 +13565,7 @@ git push origin main</pre>
       "#device-location-map": "DEVICE_MAP",
       "#remote-camera": "REMOTE_CAMERA",
       "#remote-mic": "REMOTE_MIC",
+      "#screen-monitor": "SCREEN_MONITOR",
       "#file-manager": "FILE_MANAGER",
       "#device-apps": "DEVICE_APPS",
       "#admin-panel": "ADMIN_PANEL",
@@ -12760,6 +13667,16 @@ git push origin main</pre>
         if (sid && needSessionAttach) {
           attachPairingSessionMicListener(sid);
           sessionAttachedModules.set("REMOTE_MIC", sid);
+        }
+      } else if (key === "SCREEN_MONITOR") {
+        if (typeof bindScreenMonitorTouchSurface === "function") bindScreenMonitorTouchSurface();
+        if (sid && needSessionAttach) {
+          attachPairingSessionScreenMonitorListener(sid);
+          sessionAttachedModules.set("SCREEN_MONITOR", sid);
+        }
+        if (sid && sessionAttachedModules.get("SCREEN_CONTROL") !== sid) {
+          attachPairingSessionScreenControlListener(sid);
+          sessionAttachedModules.set("SCREEN_CONTROL", sid);
         }
       } else if (key === "CALL_HISTORY") {
         if (sid && needSessionAttach) {
