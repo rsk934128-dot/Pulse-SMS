@@ -141,6 +141,10 @@
   </script>
 
   <style>
+    html, body {
+      background-color: #020617;
+      color: #f1f5f9;
+    }
     .glassmorphism {
       background: rgba(15, 23, 42, 0.75);
       backdrop-filter: blur(16px);
@@ -325,7 +329,7 @@
   <!-- Modular Dashboard Shell (Collapsible Sidebar + On-Demand Program Workspace) -->
   <div id="webDashboardShell" class="max-w-[1440px] mx-auto flex items-start relative min-h-[calc(100vh-74px)]">
     <!-- Mobile Sidebar Drawer Backdrop -->
-    <div id="webSidebarBackdrop" onclick="closeWebSidebar()" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-xs lg:hidden"></div>
+    <div id="webSidebarBackdrop" onclick="closeWebSidebar()" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm lg:hidden"></div>
 
     <!-- Collapsible Left Program Sidebar -->
     <aside id="webAppSidebar" class="fixed inset-y-0 left-0 z-50 w-72 -translate-x-full lg:translate-x-0 lg:sticky lg:top-[69px] lg:h-[calc(100vh-69px)] bg-slate-950/95 lg:bg-slate-900/55 border-r border-slate-800/90 backdrop-blur-xl flex flex-col transition-all duration-200 shrink-0 shadow-2xl lg:shadow-none">
@@ -507,8 +511,11 @@
         <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold shrink-0">QR</button>
       </div>
 
+      <!-- Persistent Global Phone Connection & Account Status Banner -->
+      <div id="webGlobalConnectionBanner" class="px-3 sm:px-6 pt-3 max-w-6xl mx-auto"></div>
+
       <!-- Hero Section + Live SMS Inbox Panel (Default Active) -->
-      <header data-program-panel="SMS_INBOX" class="relative pt-6 pb-14 px-4 overflow-hidden gradient-glow">
+      <header data-program-panel="SMS_INBOX" class="relative pt-4 pb-14 px-4 overflow-hidden gradient-glow">
     <div class="max-w-6xl mx-auto text-center relative z-10">
       
       <!-- Announcement Pill -->
@@ -673,10 +680,10 @@
           </div>
 
           <!-- Messenger Main Dual Pane (Responsive Grid) -->
-          <div class="grid grid-cols-1 md:grid-cols-12 min-h-[480px] max-h-[580px] text-left overflow-hidden">
+          <div class="grid grid-cols-1 md:grid-cols-12 md:min-h-[480px] md:max-h-[580px] text-left md:overflow-hidden">
             
             <!-- Left Column: Search, Category Filters & Conversations List -->
-            <div class="md:col-span-5 border-r border-slate-800 bg-slate-950/90 flex flex-col justify-between">
+            <div class="md:col-span-5 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-950/90 flex flex-col justify-between">
               
               <!-- Search & Filters Container -->
               <div class="p-3 border-b border-slate-800/80 bg-slate-900/40 space-y-2.5">
@@ -697,7 +704,7 @@
               </div>
 
               <!-- Conversations Scroll List -->
-              <div id="mainConversationList" class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1.5 max-h-[380px]">
+              <div id="mainConversationList" class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1.5 max-h-[220px] md:max-h-[380px]">
                 <!-- Populated dynamically by renderLiveMessenger() -->
               </div>
 
@@ -1652,7 +1659,7 @@
             <div id="deviceMapFallbackFrame" class="hidden w-full h-full"></div>
 
             <!-- Non-blocking Overlay when no devices have reported location yet -->
-            <div id="deviceMapEmptyOverlay" class="hidden absolute inset-0 z-10 bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center text-center p-6">
+            <div id="deviceMapEmptyOverlay" class="hidden absolute inset-0 z-10 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center text-center p-6">
               <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400 mb-3 shadow-lg">
                 <i class="ph ph-map-pin-line text-3xl animate-bounce"></i>
               </div>
@@ -2855,7 +2862,9 @@ git push origin main</pre>
     let hasUserCloudSnapshot = false;
     let activePairedSessionId = null;
     let activePairedDeviceName = null;
+    let userManuallyDisconnected = false;
     try {
+      userManuallyDisconnected = sessionStorage.getItem("pulse_manual_disconnect") === "1";
       activePairedSessionId = localStorage.getItem(PAIRED_SESSION_STORAGE_KEY) || null;
       activePairedDeviceName = localStorage.getItem(PAIRED_DEVICE_STORAGE_KEY) || null;
       const rawDevices = localStorage.getItem(PAIRED_DEVICES_LIST_KEY);
@@ -3255,19 +3264,24 @@ git push origin main</pre>
                 const sig = buildPairingSignature(data, token);
                 if (!hubBaselineCaptured[token]) {
                   hubBaselineCaptured[token] = true;
-                  // Check if phone tapped 1-Click Connect right before browser loaded (using client-epoch connectedAtMs when present to prevent server clock skew)
                   const phoneTs = Number(data.connectedAtMs) || getFirestoreTimeMillis(data.connectedAt) || getFirestoreTimeMillis(data.createdAt) || 0;
                   const isFreshOnBoot = phoneTs > 0 && (attachAtMs - phoneTs) <= 45000 && (attachAtMs - phoneTs) >= -60000;
-                  if (activePairedSessionId || !isFreshOnBoot) {
+                  if (activePairedSessionId || userManuallyDisconnected) {
                     hubLastHandledSignature[token] = sig;
                     return;
                   }
+                  // Auto-connect to an already-CONNECTED hub phone on page load even if paired >45s ago
+                  hubLastHandledSignature[token] = sig;
+                  handleSuccessfulScreenPairing(data, token, { silent: !isFreshOnBoot });
+                  return;
                 }
 
                 if (hubLastHandledSignature[token] === sig) {
                   return;
                 }
                 hubLastHandledSignature[token] = sig;
+                userManuallyDisconnected = false;
+                try { sessionStorage.removeItem("pulse_manual_disconnect"); } catch (_) {}
                 handleSuccessfulScreenPairing(data, token);
               }, (err) => {
                 console.warn("Persistent hub pairing listener error (" + token + "):", err);
@@ -3399,6 +3413,10 @@ git push origin main</pre>
       activePairedSessionId = pairedSessionId;
       activePairedDeviceName = deviceName;
       isUsingRealPairedInbox = true;
+      if (!isSilentResume) {
+        userManuallyDisconnected = false;
+        try { sessionStorage.removeItem("pulse_manual_disconnect"); } catch (_) {}
+      }
       try {
         if (pairedSessionId) localStorage.setItem(PAIRED_SESSION_STORAGE_KEY, pairedSessionId);
         localStorage.setItem(PAIRED_DEVICE_STORAGE_KEY, deviceName);
@@ -3505,6 +3523,10 @@ git push origin main</pre>
         if (typeof ensureWebProgramLoaded === "function" && activeWebProgram && activeWebProgram !== "SMS_INBOX") {
           ensureWebProgramLoaded(activeWebProgram, { forceSessionSync: true });
         }
+      }
+
+      if (typeof renderWebGlobalConnectionBanner === "function") {
+        renderWebGlobalConnectionBanner();
       }
 
       // Only attach per-user Firestore listener if browser Auth matches the phone's Firebase Auth UID
@@ -3692,6 +3714,15 @@ git push origin main</pre>
                 }
               });
               renderMultiDeviceSwitcherBar();
+              if (typeof renderWebGlobalConnectionBanner === "function") {
+                renderWebGlobalConnectionBanner();
+              }
+              if (!activePairedSessionId && !userManuallyDisconnected && found.length > 0) {
+                const autoCandidate = found.find(d => d.isPaired && d.isOnline) || found.find(d => d.isPaired) || found.find(d => d.isOnline);
+                if (autoCandidate) {
+                  handleSuccessfulScreenPairing(autoCandidate, autoCandidate.sessionId, { silent: true });
+                }
+              }
               if (activeWebProgram === "DEVICE_MAP" && typeof renderDeviceLocationMapSection === "function") {
                 renderDeviceLocationMapSection();
               }
@@ -3742,8 +3773,82 @@ git push origin main</pre>
       sessionAttachedModules.clear();
     }
 
+    function renderWebGlobalConnectionBanner() {
+      const bannerEl = document.getElementById("webGlobalConnectionBanner");
+      if (!bannerEl) return;
+      const devices = typeof getMergedMultiDevices === "function" ? getMergedMultiDevices() : [];
+      const activeDev = devices.find(d => d.sessionId === activePairedSessionId);
+      const onlineCount = devices.filter(d => d.isOnline).length;
+      const signedInEmail = typeof getCurrentSignedInEmail === "function" ? getCurrentSignedInEmail() : "";
+
+      if (activePairedSessionId) {
+        const safeName = escapeHtmlText(activeDev?.deviceName || activePairedDeviceName || "Android Phone");
+        const batHtml = (activeDev && typeof activeDev.batteryLevel === "number" && activeDev.batteryLevel >= 0)
+          ? `<span class="text-[11px] text-emerald-200/90 font-mono">${activeDev.isCharging ? "⚡" : "🔋"}${activeDev.batteryLevel}%</span>`
+          : "";
+        bannerEl.innerHTML = `
+          <div class="rounded-2xl bg-emerald-950/35 border border-emerald-500/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+              <span class="font-bold text-emerald-200 truncate">📱 ${safeName} কানেক্টেড (লাইভ সিঙ্ক চালু)</span>
+              ${batHtml}
+              ${devices.length > 1 ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${devices.length}টি ডিভাইস</span>` : ""}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${!signedInEmail ? `<button type="button" onclick="openWebAccountModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold">অ্যাকাউন্ট লগইন</button>` : ""}
+              <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">ডিভাইস / QR</button>
+            </div>
+          </div>
+        `;
+      } else if (devices.length > 0) {
+        const bestName = escapeHtmlText(devices[0].deviceName || "Android Phone");
+        bannerEl.innerHTML = `
+          <div class="rounded-2xl bg-cyan-950/45 border border-cyan-500/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs shadow-lg">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping shrink-0"></span>
+              <div class="min-w-0">
+                <div class="font-bold text-cyan-200 truncate">🔍 ${devices.length}টি মোবাইল ফোন পাওয়া গেছে (${bestName}${onlineCount > 0 ? " • অনলাইন" : ""})</div>
+                <div class="text-[11px] text-slate-300 truncate">ক্লিক করলেই SMS, WhatsApp, কল লগ ও ফাইল লোড হবে</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="connectFirstDiscoveredDevice()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-extrabold shadow-md active:scale-95 transition-all">কানেক্ট করে সব দেখুন</button>
+              <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold border border-slate-700">QR</button>
+            </div>
+          </div>
+        `;
+      } else {
+        bannerEl.innerHTML = `
+          <div class="rounded-2xl bg-amber-950/35 border border-amber-500/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <i class="ph ph-device-mobile-camera text-amber-400 text-lg shrink-0"></i>
+              <span class="text-amber-100 font-medium">এখনো কোনো মোবাইল কানেক্টেড নেই — ফোনের Pulse SMS অ্যাপ থেকে <strong>১-ক্লিক কানেক্ট</strong> বা QR স্ক্যান করুন।</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${!signedInEmail ? `<button type="button" onclick="openWebAccountModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold">লগইন</button>` : ""}
+              <button type="button" onclick="openWebProgram('QR_CONNECT')" class="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 text-[11px] font-bold">QR ও কানেক্ট খুলুন</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function connectFirstDiscoveredDevice() {
+      userManuallyDisconnected = false;
+      try { sessionStorage.removeItem("pulse_manual_disconnect"); } catch (_) {}
+      const devices = getMergedMultiDevices();
+      const candidate = devices.find(d => d.isPaired && d.isOnline) || devices.find(d => d.isOnline) || devices[0];
+      if (candidate && candidate.sessionId) {
+        switchActivePairedDevice(candidate.sessionId, candidate.deviceName);
+      } else {
+        openWebProgram("QR_CONNECT");
+      }
+    }
+
     function switchActivePairedDevice(sessionId, explicitName) {
       if (!sessionId) return;
+      userManuallyDisconnected = false;
+      try { sessionStorage.removeItem("pulse_manual_disconnect"); } catch (_) {}
       const merged = getMergedMultiDevices();
       const matched = merged.find(d => d.sessionId === sessionId);
       const deviceName = explicitName || (matched && matched.deviceName) || "Android Phone";
@@ -4131,6 +4236,9 @@ git push origin main</pre>
         simulateScanTimer = null;
       }
 
+      userManuallyDisconnected = false;
+      try { sessionStorage.removeItem("pulse_manual_disconnect"); } catch (_) {}
+
       // Warm up & unlock Web Audio context immediately on the user click gesture
       warmUpWebAudioContext();
 
@@ -4258,8 +4366,14 @@ git push origin main</pre>
         }
       });
 
+      userManuallyDisconnected = true;
+      try { sessionStorage.setItem("pulse_manual_disconnect", "1"); } catch (_) {}
+
       recomputeMergedMessages();
       renderMultiDeviceSwitcherBar();
+      if (typeof renderWebGlobalConnectionBanner === "function") {
+        renderWebGlobalConnectionBanner();
+      }
       if (activeWebProgram === "DEVICE_MAP" && typeof renderDeviceLocationMapSection === "function") {
         renderDeviceLocationMapSection();
       }
@@ -5116,6 +5230,9 @@ git push origin main</pre>
       }
 
       syncAdminSidebarVisibility();
+      if (typeof renderWebGlobalConnectionBanner === "function") {
+        renderWebGlobalConnectionBanner();
+      }
 
       if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
         renderAdminPanel();
@@ -5207,6 +5324,9 @@ git push origin main</pre>
       }
 
       syncAdminSidebarVisibility();
+      if (typeof renderWebGlobalConnectionBanner === "function") {
+        renderWebGlobalConnectionBanner();
+      }
 
       if (activeWebProgram === "ADMIN_PANEL") {
         if (typeof renderAdminPanel === "function") renderAdminPanel();
@@ -6338,13 +6458,21 @@ git push origin main</pre>
       renderD3MessageExplorerList();
     }
 
+    let d3AnalyticsRetryCount = 0;
+
     // Main D3 Analytics Orchestrator
     function renderD3SmsAnalytics() {
-      if (typeof d3 === "undefined") {
-        console.warn("D3 library not yet loaded. Retrying in 100ms...");
-        setTimeout(renderD3SmsAnalytics, 100);
+      if (typeof d3 === "undefined" || !d3 || typeof d3.select !== "function") {
+        if (d3AnalyticsRetryCount < 15) {
+          d3AnalyticsRetryCount++;
+          setTimeout(renderD3SmsAnalytics, 200);
+        } else {
+          const catBox = document.getElementById("d3CategoryBarChartContainer");
+          if (catBox) catBox.innerHTML = '<div class="text-center py-8 text-xs text-slate-400">চার্ট লাইব্রেরি লোড না হওয়ায় তালিকা প্রদর্শিত হচ্ছে।</div>';
+        }
         return;
       }
+      d3AnalyticsRetryCount = 0;
 
       if (loadedCloudMessages.length === 0 && !hasInitializedMessages) {
         loadLocalFallbackMessages();
@@ -6477,9 +6605,11 @@ git push origin main</pre>
 
     // Chart 1: D3 Daily Stacked Bar Chart
     function renderD3CategoryStackedBar(data) {
+      if (typeof d3 === "undefined" || !d3 || typeof d3.select !== "function") return;
       const container = document.getElementById("d3CategoryBarChartContainer");
       if (!container) return;
       container.innerHTML = "";
+      try {
 
       const margin = { top: 20, right: 15, bottom: 35, left: 35 };
       const width = 540 - margin.left - margin.right;
@@ -6604,10 +6734,14 @@ git push origin main</pre>
         .attr("font-size", "10px")
         .attr("font-weight", "bold")
         .text(d => d.total);
+      } catch (err) {
+        console.warn("D3 stacked bar render notice:", err);
+      }
     }
 
     // Chart 2: D3 Horizontal Bar Chart for Top Senders
     function renderD3SendersHorizontalBar(senders) {
+      if (typeof d3 === "undefined" || !d3 || typeof d3.select !== "function") return;
       const container = document.getElementById("d3SenderBarChartContainer");
       if (!container) return;
       container.innerHTML = "";
@@ -6621,6 +6755,7 @@ git push origin main</pre>
         return;
       }
 
+      try {
       const margin = { top: 15, right: 40, bottom: 25, left: 90 };
       const width = 380 - margin.left - margin.right;
       const height = 260 - margin.top - margin.bottom;
@@ -6736,6 +6871,9 @@ git push origin main</pre>
         .text(d => d.length > 12 ? d.substring(0, 11) + "…" : d);
 
       yAxis.select(".domain").attr("stroke", "#334155");
+      } catch (err) {
+        console.warn("D3 sender bar render notice:", err);
+      }
     }
 
     // 7-Day Incoming Message Explorer List Renderer
@@ -12031,7 +12169,7 @@ git push origin main</pre>
         try {
           const { db, doc, getDoc } = fb;
           const snap = await getDoc(doc(db, "pairing_sessions", sessionId));
-          if (!snap.exists() || (snap.data()?.status === "DISCONNECTED")) {
+          if (snap.exists() && snap.data()?.status === "DISCONNECTED") {
             if (activePairedSessionId === sessionId) {
               pairedDevicesList = pairedDevicesList.filter(d => d.sessionId !== sessionId);
               savePairedDevicesList();
@@ -12282,7 +12420,11 @@ git push origin main</pre>
       }
 
       // Lazy load data & listeners ONLY for this program
-      ensureWebProgramLoaded(key, opts);
+      try {
+        ensureWebProgramLoaded(key, opts);
+      } catch (err) {
+        console.warn("Program module load notice (" + key + "):", err);
+      }
 
       if (!opts || !opts.skipScroll) {
         if (opts && opts.subAnchor) {
@@ -12322,43 +12464,49 @@ git push origin main</pre>
       if (initialPageBootstrapped) return;
       initialPageBootstrapped = true;
 
-      // Restore cached session synchronously so UI & Admin visibility match login state immediately
-      const savedUser = getSavedWebSessionUser();
-      if (savedUser && savedUser.uid) {
-        currentCloudUser = savedUser;
-        applySignedInUI(savedUser);
-      } else {
-        syncAdminSidebarVisibility();
-      }
+      try {
+        const savedUser = getSavedWebSessionUser();
+        if (savedUser && savedUser.uid) {
+          currentCloudUser = savedUser;
+          applySignedInUI(savedUser);
+        } else {
+          syncAdminSidebarVisibility();
+        }
+      } catch (err) { console.warn("Auth restore notice:", err); }
 
-      updateAutoRefreshToggleUI();
-      loadSavedPairedDevices();
-      renderMultiDeviceSwitcherBar();
-      attachConnectedDevicesHubListener();
-      attachPersistentHubPairingListener();
-      attachAdminConfigListener();
+      try { updateAutoRefreshToggleUI(); } catch (_) {}
+      try { loadSavedPairedDevices(); } catch (_) {}
+      try { renderMultiDeviceSwitcherBar(); } catch (_) {}
+      try { renderWebGlobalConnectionBanner(); } catch (_) {}
+      try { attachConnectedDevicesHubListener(); } catch (_) {}
+      try { attachPersistentHubPairingListener(); } catch (_) {}
+      try { attachAdminConfigListener(); } catch (_) {}
 
       const initialHash = window.location.hash || "";
       let initialProgram = HASH_TO_PROGRAM[initialHash] || "SMS_INBOX";
       const hasDeepAdminHash = initialProgram === "ADMIN_PANEL";
 
-      if (activePairedSessionId) {
-        handleSuccessfulScreenPairing({
-          sessionId: activePairedSessionId,
-          deviceName: activePairedDeviceName || "Android Phone"
-        }, activePairedSessionId, { silent: true });
-        verifyRestoredSessionHealth(activePairedSessionId);
-      } else {
-        loadLocalFallbackMessages();
-        renderLiveMessenger();
-      }
+      try {
+        if (activePairedSessionId) {
+          handleSuccessfulScreenPairing({
+            sessionId: activePairedSessionId,
+            deviceName: activePairedDeviceName || "Android Phone"
+          }, activePairedSessionId, { silent: true });
+          verifyRestoredSessionHealth(activePairedSessionId);
+        } else {
+          loadLocalFallbackMessages();
+          renderLiveMessenger();
+        }
+      } catch (err) { console.warn("Session restore notice:", err); }
 
-      openWebProgram(initialProgram, {
-        skipScroll: true,
-        fromDeepLink: hasDeepAdminHash,
-        updateHash: Boolean(HASH_TO_PROGRAM[initialHash]),
-        subAnchor: initialProgram === "INFO_GUIDE" ? initialHash : null
-      });
+      try {
+        openWebProgram(initialProgram, {
+          skipScroll: true,
+          fromDeepLink: hasDeepAdminHash,
+          updateHash: Boolean(HASH_TO_PROGRAM[initialHash]),
+          subAnchor: initialProgram === "INFO_GUIDE" ? initialHash : null
+        });
+      } catch (err) { console.warn("Initial program open notice:", err); }
     }
     window.addEventListener("DOMContentLoaded", bootstrapPulseWebUi);
     // In case DOM is already ready:

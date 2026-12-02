@@ -3,7 +3,7 @@
  * Fully compliant with PWABuilder criteria (Offline Support, Pre-caching, Network-First fallback)
  */
 
-const CACHE_NAME = 'pulse-sms-pwa-v1';
+const CACHE_NAME = 'pulse-sms-pwa-v2';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
