@@ -269,7 +269,7 @@
         </button>
 
         <!-- Account Login / Admin Indicator Pill -->
-        <div id="topNavAccountSlot" class="hidden sm:flex items-center">
+        <div id="topNavAccountSlot" class="flex items-center">
           <button type="button" onclick="openWebAccountModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold transition-all active:scale-95">
             <i class="ph ph-user-circle text-cyan-400 text-base"></i>
             <span>লগইন</span>
@@ -299,7 +299,7 @@
         <span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-extrabold text-[10px] shrink-0">🛡️ ADMIN NOTICE</span>
         <span id="globalAdminMaintenanceText" class="font-semibold truncate">সিস্টেম মেইনটেন্যান্স নোটিশ সক্রিয় রয়েছে।</span>
       </div>
-      <a href="#admin-panel" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 font-bold text-[10.5px] shrink-0 transition-all">অ্যাডমিন প্যানেল</a>
+      <a id="globalAdminBannerLink" href="#admin-panel" class="hidden px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 font-bold text-[10.5px] shrink-0 transition-all">অ্যাডমিন প্যানেল</a>
     </div>
   </div>
 
@@ -355,11 +355,11 @@
             <i class="ph ph-user text-base"></i>
           </div>
           <div class="sidebar-label min-w-0">
-            <div class="text-[11px] font-bold text-white truncate">সাইন-ইন করা নেই</div>
-            <div class="text-[9.5px] text-slate-400 truncate">অ্যাকাউন্ট লগইন করুন</div>
+            <div class="text-[11px] font-bold text-white truncate">লগইন করা নেই</div>
+            <div class="text-[9.5px] text-slate-400 truncate">জিমেইল দিয়ে লগইন করুন</div>
           </div>
         </div>
-        <button type="button" onclick="openWebAccountModal()" class="sidebar-label px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 text-[10px] font-bold shrink-0">লগইন</button>
+        <button type="button" onclick="openWebAccountModal()" class="sidebar-label px-2.5 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-200 border border-blue-500/35 text-[10px] font-bold shrink-0">লগইন</button>
       </div>
 
       <!-- Scrollable Program Buttons -->
@@ -455,10 +455,10 @@
           </button>
         </div>
 
-        <!-- Group 3: Admin & Extras -->
+        <!-- Group 3: Admin (Authorized Only) & Extras -->
         <div class="space-y-1">
-          <div class="sidebar-label px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">অ্যাডমিন ও সার্ভিস</div>
-          <button type="button" onclick="openWebProgram('ADMIN_PANEL')" data-sidebar-program="ADMIN_PANEL" title="অ্যাডমিন প্যানেল" class="w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
+          <div id="sidebarGroupAdminLabel" class="sidebar-label px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">সার্ভিস ও গাইড</div>
+          <button type="button" onclick="openWebProgram('ADMIN_PANEL')" data-sidebar-program="ADMIN_PANEL" title="অ্যাডমিন প্যানেল" class="hidden w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent">
             <span class="flex items-center gap-2.5 min-w-0">
               <i class="ph ph-shield-check text-lg text-amber-400 shrink-0"></i>
               <span class="sidebar-label truncate">অ্যাডমিন প্যানেল</span>
@@ -489,7 +489,7 @@
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <span>অন-ডিমান্ড লোড</span>
           </span>
-          <span class="font-mono text-slate-400"><b id="sidebarLoadedCount" class="text-white">1</b>/14</span>
+          <span class="font-mono text-slate-400"><b id="sidebarLoadedCount" class="text-white">1</b>/<span id="sidebarTotalCount">13</span></span>
         </div>
         <p class="sidebar-label text-[9.5px] text-slate-500 mt-1 leading-snug">শুধুমাত্র খোলা প্রোগ্রামটিই লোড হয় — অপ্রয়োজনীয় ডেটা অপচয় হয় না।</p>
       </div>
@@ -1916,7 +1916,7 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div id="adminHeaderActions" class="hidden flex flex-wrap items-center gap-2">
           <button type="button" onclick="toggleAdminPanelLockState()" id="adminLockToggleBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95">
             <i class="ph ph-lock-key text-sm"></i>
             <span id="adminLockToggleBtnText">PIN সেট/লক</span>
@@ -1924,6 +1924,25 @@
           <button type="button" onclick="refreshAllAdminTelemetry()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all active:scale-95">
             <i class="ph ph-arrows-clockwise text-sm"></i>
             <span>🔄 সব রিফ্রেশ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Admin Gmail Authorization Gate (Shown whenever current user is not an authorized Admin Gmail) -->
+      <div id="adminAuthGateCard" class="relative mt-5 rounded-2xl bg-slate-950/90 border border-amber-500/35 p-6 sm:p-8 text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300 mb-3">
+          <i class="ph ph-shield-warning text-3xl"></i>
+        </div>
+        <h3 id="adminAuthGateTitle" class="text-base font-extrabold text-white">অ্যাডমিন লগইন প্রয়োজন</h3>
+        <p id="adminAuthGateDesc" class="text-xs text-slate-400 mt-1.5 max-w-md mx-auto leading-relaxed">অ্যাডমিন প্যানেল সবাই দেখতে পারবে না। শুধুমাত্র অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করলে অ্যাডমিন প্যানেল দেখা যাবে।</p>
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <button type="button" onclick="openWebAccountModal('অ্যাডমিন প্যানেল দেখতে অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।', 'LOGIN')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all active:scale-95">
+            <i class="ph ph-sign-in text-base"></i>
+            <span>জিমেইল দিয়ে লগইন করুন</span>
+          </button>
+          <button type="button" onclick="openWebProgram('SMS_INBOX')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95">
+            <i class="ph ph-arrow-left text-base"></i>
+            <span>হোমে ফিরে যান</span>
           </button>
         </div>
       </div>
@@ -1943,7 +1962,7 @@
       </div>
 
       <!-- Main Admin Workspace -->
-      <div id="adminWorkspaceBody" class="relative mt-4 space-y-4">
+      <div id="adminWorkspaceBody" class="hidden relative mt-4 space-y-4">
         <!-- 5 Real-Time KPI Cards -->
         <div id="adminKpiGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
           <!-- Dynamically rendered by renderAdminPanel() -->
@@ -2667,6 +2686,9 @@ git push origin main</pre>
       </div>
 
       <div class="p-6 space-y-4">
+        <!-- Current Active Session Banner (Shown when logged in) -->
+        <div id="webModalCurrentAccountCard" class="hidden p-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/35 flex items-center justify-between gap-2.5"></div>
+
         <!-- Inline Feedback Banner -->
         <div id="webLoginFeedbackBanner" class="hidden p-3 rounded-xl text-xs border"></div>
 
@@ -3329,6 +3351,31 @@ git push origin main</pre>
     function isAuthorizedAdminEmail(email) {
       const clean = String(email || "").trim().toLowerCase();
       return Boolean(clean) && AUTHORIZED_ADMIN_EMAILS.includes(clean);
+    }
+    function getCurrentSignedInEmail() {
+      return String(currentCloudUser?.email || window.PulseFirebase?.auth?.currentUser?.email || "").trim().toLowerCase();
+    }
+    function isCurrentUserAuthorizedAdmin() {
+      return isAuthorizedAdminEmail(getCurrentSignedInEmail());
+    }
+    function syncAdminSidebarVisibility() {
+      const isAdmin = isCurrentUserAuthorizedAdmin();
+      const adminBtn = document.querySelector('[data-sidebar-program="ADMIN_PANEL"]');
+      if (adminBtn) {
+        adminBtn.classList.toggle("hidden", !isAdmin);
+      }
+      const groupLabel = document.getElementById("sidebarGroupAdminLabel");
+      if (groupLabel) {
+        groupLabel.innerText = isAdmin ? "অ্যাডমিন ও সার্ভিস" : "সার্ভিস ও গাইড";
+      }
+      const bannerLink = document.getElementById("globalAdminBannerLink");
+      if (bannerLink) {
+        bannerLink.classList.toggle("hidden", !isAdmin);
+      }
+      const totalCountEl = document.getElementById("sidebarTotalCount");
+      if (totalCountEl) {
+        totalCountEl.innerText = isAdmin ? "14" : "13";
+      }
     }
 
     let activeWebProgram = "SMS_INBOX";
@@ -4344,18 +4391,22 @@ git push origin main</pre>
         const safeNameText = escapeHtmlText(acc.displayName || acc.email);
         const safeEmailText = escapeHtmlText(acc.email);
         const isCurrent = currentCloudUser && (currentCloudUser.email || "").toLowerCase() === (acc.email || "").toLowerCase();
+        const isAdminAcc = isAuthorizedAdminEmail(acc.email);
         const safeEmail = escapeHtmlAttr(acc.email);
         return `
-          <button type="button" onclick="switchToSavedWebAccount('${safeEmail}')" class="w-full p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border ${isCurrent ? 'border-emerald-500/50' : 'border-slate-800'} flex items-center justify-between gap-2 text-left transition-colors">
+          <button type="button" onclick="switchToSavedWebAccount('${safeEmail}')" class="w-full p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border ${isCurrent ? 'border-emerald-500/50' : (isAdminAcc ? 'border-amber-500/35' : 'border-slate-800')} flex items-center justify-between gap-2 text-left transition-colors">
             <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-7 h-7 rounded-full bg-blue-600/80 text-white font-bold flex items-center justify-center text-xs shrink-0">${initial}</div>
+              <div class="w-7 h-7 rounded-full ${isAdminAcc ? 'bg-amber-600/80' : 'bg-blue-600/80'} text-white font-bold flex items-center justify-center text-xs shrink-0">${initial}</div>
               <div class="min-w-0">
-                <div class="text-xs font-bold text-white truncate">${safeNameText}</div>
+                <div class="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                  <span class="truncate">${safeNameText}</span>
+                  ${isAdminAcc ? '<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-bold shrink-0">ADMIN</span>' : ''}
+                </div>
                 <div class="text-[10px] text-slate-400 truncate">${safeEmailText}</div>
               </div>
             </div>
-            <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 ${isCurrent ? 'bg-emerald-500/20 text-emerald-300 font-semibold' : 'bg-slate-800 text-slate-300'}">
-              ${isCurrent ? 'সক্রিয়' : 'লগইন'}
+            <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 ${isCurrent ? 'bg-emerald-500/20 text-emerald-300 font-semibold' : (isAdminAcc ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-800 text-slate-300')}">
+              ${isCurrent ? 'সক্রিয়' : (isAdminAcc ? 'লগইন করুন' : 'সুইচ')}
             </span>
           </button>
         `;
@@ -4366,6 +4417,20 @@ git push origin main</pre>
       const accounts = getRecentWebAccounts();
       const target = accounts.find(a => (a.email || "").toLowerCase() === (email || "").toLowerCase());
       if (!target) return;
+
+      const fbEmail = String(window.PulseFirebase?.auth?.currentUser?.email || "").trim().toLowerCase();
+      if (isAuthorizedAdminEmail(target.email) && fbEmail !== String(target.email || "").trim().toLowerCase()) {
+        setWebAccountAuthTab("LOGIN");
+        const emailInp = document.getElementById("webLoginEmailInput");
+        if (emailInp) emailInp.value = target.email;
+        const passInp = document.getElementById("webLoginPasswordInput");
+        if (passInp) {
+          passInp.value = "";
+          passInp.focus();
+        }
+        showWebLoginFeedback("অ্যাডমিন নিরাপত্তার জন্য এই জিমেইলের পাসওয়ার্ড লিখুন অথবা নিচে Google দিয়ে সাইন-ইন করুন।", "info");
+        return;
+      }
 
       currentCloudUser = target;
       saveWebSessionUser(target);
@@ -4410,11 +4475,36 @@ git push origin main</pre>
       }
     }
 
+    function renderWebModalCurrentAccountBanner() {
+      const card = document.getElementById("webModalCurrentAccountCard");
+      if (!card) return;
+      const email = getCurrentSignedInEmail();
+      if (!email) {
+        card.classList.add("hidden");
+        card.innerHTML = "";
+        return;
+      }
+      const name = currentCloudUser?.displayName || email.split("@")[0] || "User";
+      const isAdmin = isAuthorizedAdminEmail(email);
+      card.classList.remove("hidden");
+      card.innerHTML = `
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold text-white truncate">${escapeHtmlText(name)}</span>
+            ${isAdmin ? '<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-extrabold shrink-0">🛡️ ADMIN</span>' : ''}
+          </div>
+          <div class="text-[10.5px] text-emerald-300 truncate">${escapeHtmlText(email)}</div>
+        </div>
+        <button type="button" onclick="handleWebGoogleSignOut();renderWebModalCurrentAccountBanner();" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold shrink-0 transition-all">সাইন-আউট</button>
+      `;
+    }
+
     function openWebAccountModal(noticeMsg, initialTab) {
       const modal = document.getElementById("webAccountLoginModal");
       if (!modal) return;
       setWebAccountAuthTab(initialTab === "SIGNUP" ? "SIGNUP" : "LOGIN");
       showWebLoginFeedback(noticeMsg || "", noticeMsg ? "info" : "");
+      renderWebModalCurrentAccountBanner();
       renderSavedWebAccountsList();
       modal.classList.remove("hidden");
     }
@@ -4941,11 +5031,16 @@ git push origin main</pre>
       const topNavSlot = document.getElementById("topNavAccountSlot");
       if (topNavSlot) {
         topNavSlot.innerHTML = `
-          <button type="button" onclick="openWebAccountModal()" title="${safeEmail || safeName}" class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border ${isAdmin ? 'border-amber-500/45' : 'border-emerald-500/35'} text-xs transition-all active:scale-95">
-            <span class="w-6 h-6 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0">${initial}</span>
-            <span class="hidden lg:inline font-bold text-white truncate max-w-[110px]">${safeName}</span>
-            ${adminPillHtml}
-          </button>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="openWebAccountModal()" title="${safeEmail || safeName}" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border ${isAdmin ? 'border-amber-500/45' : 'border-emerald-500/35'} text-xs transition-all active:scale-95">
+              <span class="w-6 h-6 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0">${initial}</span>
+              <span class="hidden sm:inline font-bold text-white truncate max-w-[100px]">${safeName}</span>
+              ${adminPillHtml}
+            </button>
+            <button type="button" onclick="handleWebGoogleSignOut()" title="সাইন-আউট" aria-label="সাইন-আউট" class="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 flex items-center justify-center transition-all active:scale-95 shrink-0">
+              <i class="ph ph-sign-out text-sm"></i>
+            </button>
+          </div>
         `;
       }
 
@@ -4956,14 +5051,17 @@ git push origin main</pre>
           <div class="flex items-center gap-2 min-w-0">
             <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow">${initial}</div>
             <div class="sidebar-label min-w-0">
-              <div class="flex items-center gap-1.5">
+              <div class="flex items-center gap-1">
                 <span class="text-[11px] font-bold text-white truncate">${safeName}</span>
                 ${adminPillHtml}
               </div>
               <div class="text-[9.5px] text-emerald-300 truncate">${safeEmail || 'সিঙ্ক সক্রিয়'}</div>
             </div>
           </div>
-          <button type="button" onclick="openWebAccountModal()" title="অ্যাকাউন্ট ম্যানেজ" class="sidebar-label px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[10px] font-bold shrink-0">বদল</button>
+          <div class="sidebar-label flex items-center gap-1 shrink-0">
+            <button type="button" onclick="openWebAccountModal()" title="অ্যাকাউন্ট পরিবর্তন" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[10px] font-bold">বদল</button>
+            <button type="button" onclick="handleWebGoogleSignOut()" title="সাইন-আউট" class="px-1.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px] font-bold"><i class="ph ph-sign-out"></i></button>
+          </div>
         `;
       }
 
@@ -5017,6 +5115,8 @@ git push origin main</pre>
         syncStatusBadge.innerText = "রিয়েল-টাইম লাইভ সিঙ্ক";
       }
 
+      syncAdminSidebarVisibility();
+
       if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
         renderAdminPanel();
       }
@@ -5065,11 +5165,11 @@ git push origin main</pre>
               <i class="ph ph-user text-base"></i>
             </div>
             <div class="sidebar-label min-w-0">
-              <div class="text-[11px] font-bold text-white truncate">সাইন-ইন করা নেই</div>
-              <div class="text-[9.5px] text-slate-400 truncate">অ্যাকাউন্ট লগইন করুন</div>
+              <div class="text-[11px] font-bold text-white truncate">লগইন করা নেই</div>
+              <div class="text-[9.5px] text-slate-400 truncate">জিমেইল দিয়ে লগইন করুন</div>
             </div>
           </div>
-          <button type="button" onclick="openWebAccountModal()" class="sidebar-label px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/30 text-[10px] font-bold shrink-0">লগইন</button>
+          <button type="button" onclick="openWebAccountModal()" class="sidebar-label px-2.5 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-200 border border-blue-500/35 text-[10px] font-bold shrink-0">লগইন</button>
         `;
       }
 
@@ -5106,8 +5206,11 @@ git push origin main</pre>
         syncStatusBadge.innerText = "ডেমো প্রিভিউ (QR স্ক্যান করুন)";
       }
 
-      if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
-        renderAdminPanel();
+      syncAdminSidebarVisibility();
+
+      if (activeWebProgram === "ADMIN_PANEL") {
+        if (typeof renderAdminPanel === "function") renderAdminPanel();
+        openWebProgram("SMS_INBOX", { skipScroll: true });
       }
 
       renderLiveMessenger();
@@ -11071,11 +11174,11 @@ git push origin main</pre>
     }
 
     function scheduleAdminPanelRefresh() {
-      if (activeWebProgram !== "ADMIN_PANEL") return;
+      if (activeWebProgram !== "ADMIN_PANEL" || !isCurrentUserAuthorizedAdmin()) return;
       if (adminRefreshTimer) return;
       adminRefreshTimer = setTimeout(() => {
         adminRefreshTimer = null;
-        if (activeWebProgram === "ADMIN_PANEL" && typeof renderAdminPanel === "function") {
+        if (activeWebProgram === "ADMIN_PANEL" && isCurrentUserAuthorizedAdmin() && typeof renderAdminPanel === "function") {
           renderAdminPanel();
         }
       }, 180);
@@ -11145,6 +11248,10 @@ git push origin main</pre>
     }
 
     async function saveAdminConfigPatch(patch, toastTitle, toastMsg) {
+      if (!isCurrentUserAuthorizedAdmin()) {
+        showModalToast("অ্যাক্সেস অনুমোদিত নয়", "শুধুমাত্র অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করলে এটি পরিবর্তন করা যাবে।");
+        return false;
+      }
       adminConfigState = { ...adminConfigState, ...patch, updatedBy: "WEB_ADMIN" };
       applyAdminMaintenanceBannerUi();
       renderAdminPanel();
@@ -11164,7 +11271,7 @@ git push origin main</pre>
           locationTrackingPolicy: Boolean(adminConfigState.locationTrackingPolicy),
           maintenanceMode: Boolean(adminConfigState.maintenanceMode),
           maintenanceBanner: String(adminConfigState.maintenanceBanner || "").slice(0, 300),
-          adminEmail: String(adminConfigState.adminEmail || "rubelbank92@gmail.com").slice(0, 160),
+          adminEmail: String(getCurrentSignedInEmail() || adminConfigState.adminEmail || "rubelbank92@gmail.com").slice(0, 160),
           adminPinEnabled: Boolean(adminConfigState.adminPinEnabled),
           lastBroadcastTitle: String(adminConfigState.lastBroadcastTitle || "").slice(0, 160),
           lastBroadcastBody: String(adminConfigState.lastBroadcastBody || "").slice(0, 1000),
@@ -11197,6 +11304,10 @@ git push origin main</pre>
     }
 
     function toggleAdminPanelLockState() {
+      if (!isCurrentUserAuthorizedAdmin()) {
+        showModalToast("অ্যাক্সেস অনুমোদিত নয়", "শুধুমাত্র অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।");
+        return;
+      }
       const hasPin = Boolean(localStorage.getItem(ADMIN_PIN_HASH_STORAGE_KEY));
       if (isAdminPanelCurrentlyLocked()) {
         const inp = document.getElementById("adminUnlockPinInput");
@@ -11229,6 +11340,7 @@ git push origin main</pre>
     }
 
     function submitAdminPinUnlock() {
+      if (!isCurrentUserAuthorizedAdmin()) return;
       const inp = document.getElementById("adminUnlockPinInput");
       const errEl = document.getElementById("adminUnlockErrorMsg");
       const val = (inp?.value || "").trim();
@@ -11248,6 +11360,10 @@ git push origin main</pre>
     }
 
     async function refreshAllAdminTelemetry() {
+      if (!isCurrentUserAuthorizedAdmin()) {
+        showModalToast("অ্যাক্সেস অনুমোদিত নয়", "শুধুমাত্র অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।");
+        return;
+      }
       renderMultiDeviceSwitcherBar();
       if (typeof requestAllDevicesLocationRefresh === "function") {
         await requestAllDevicesLocationRefresh();
@@ -11262,6 +11378,7 @@ git push origin main</pre>
     }
 
     async function pingDeviceFromAdmin(sessionId, deviceName) {
+      if (!isCurrentUserAuthorizedAdmin()) return;
       if (!sessionId) return;
       const fb = await waitForPulseFirebase(3000);
       if (!fb || !fb.db || !fb.setDoc) {
@@ -11291,6 +11408,7 @@ git push origin main</pre>
     }
 
     async function forceDisconnectDeviceFromAdmin(sessionId, deviceId, deviceName) {
+      if (!isCurrentUserAuthorizedAdmin()) return;
       if (!sessionId) return;
       const ok = window.confirm(`আপনি কি "${deviceName || sessionId}" ডিভাইসটি রিমোটলি ডিসকানেক্ট করতে চান?`);
       if (!ok) return;
@@ -11336,6 +11454,10 @@ git push origin main</pre>
     }
 
     async function sendGlobalAdminBroadcast() {
+      if (!isCurrentUserAuthorizedAdmin()) {
+        showModalToast("অ্যাক্সেস অনুমোদিত নয়", "শুধুমাত্র অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।");
+        return;
+      }
       const tEl = document.getElementById("adminBroadcastTitleInput");
       const bEl = document.getElementById("adminBroadcastBodyInput");
       const title = (tEl?.value || "").trim().slice(0, 160);
@@ -11408,6 +11530,7 @@ git push origin main</pre>
     }
 
     function saveMaintenanceBannerFromInput() {
+      if (!isCurrentUserAuthorizedAdmin()) return;
       const inp = document.getElementById("adminMaintenanceBannerInput");
       const text = (inp?.value || "").trim().slice(0, 300);
       saveAdminConfigPatch(
@@ -11418,6 +11541,10 @@ git push origin main</pre>
     }
 
     function exportAdminData(kind) {
+      if (!isCurrentUserAuthorizedAdmin()) {
+        showModalToast("অ্যাক্সেস অনুমোদিত নয়", "শুধুমাত্র অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।");
+        return;
+      }
       let filename = "pulse_export.json";
       let content = "";
       let mime = "application/json;charset=utf-8";
@@ -11460,6 +11587,7 @@ git push origin main</pre>
     }
 
     function clearAdminAuditLogs() {
+      if (!isCurrentUserAuthorizedAdmin()) return;
       adminAuditLogs = [];
       try { localStorage.removeItem(ADMIN_AUDIT_LOGS_STORAGE_KEY); } catch (_) {}
       renderAdminPanel();
@@ -11480,20 +11608,45 @@ git push origin main</pre>
     function renderAdminPanel() {
       const kpiGrid = document.getElementById("adminKpiGrid");
       const tabContainer = document.getElementById("adminTabContentContainer");
+      const authGate = document.getElementById("adminAuthGateCard");
+      const authGateTitle = document.getElementById("adminAuthGateTitle");
+      const authGateDesc = document.getElementById("adminAuthGateDesc");
       const lockGate = document.getElementById("adminLockGateCard");
       const workspace = document.getElementById("adminWorkspaceBody");
+      const headerActions = document.getElementById("adminHeaderActions");
       const lockBtnText = document.getElementById("adminLockToggleBtnText");
       const emailChip = document.getElementById("adminEmailChip");
       if (!kpiGrid || !tabContainer) return;
 
-      const userEmail = currentCloudUser?.email || window.PulseFirebase?.auth?.currentUser?.email || adminConfigState.adminEmail || "rubelbank92@gmail.com";
+      const userEmail = getCurrentSignedInEmail();
       const isVerifiedAdmin = isAuthorizedAdminEmail(userEmail);
       if (emailChip) {
-        emailChip.innerText = isVerifiedAdmin ? `🛡️ ${userEmail} · Verified Admin` : userEmail;
+        emailChip.innerText = isVerifiedAdmin ? `🛡️ ${userEmail} · Verified Admin` : "🔒 Admin Only";
         emailChip.className = isVerifiedAdmin
           ? "text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 font-mono font-bold"
-          : "text-[10px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono";
+          : "text-[10px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/35 font-mono font-bold";
       }
+
+      if (!isVerifiedAdmin) {
+        if (authGate) authGate.classList.remove("hidden");
+        if (lockGate) lockGate.classList.add("hidden");
+        if (workspace) workspace.classList.add("hidden");
+        if (headerActions) headerActions.classList.add("hidden");
+        if (authGateTitle) {
+          authGateTitle.innerText = userEmail ? "অ্যাডমিন অনুমতি নেই" : "অ্যাডমিন লগইন প্রয়োজন";
+        }
+        if (authGateDesc) {
+          authGateDesc.innerText = userEmail
+            ? `বর্তমানে "${userEmail}" দিয়ে লগইন করা আছে, তবে এই অ্যাকাউন্টের অ্যাডমিন অ্যাক্সেস নেই। অনুগ্রহ করে অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।`
+            : "অ্যাডমিন প্যানেল সবাই দেখতে পারবে না। শুধুমাত্র অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করলে অ্যাডমিন প্যানেল দেখা যাবে।";
+        }
+        kpiGrid.innerHTML = "";
+        tabContainer.innerHTML = "";
+        return;
+      }
+
+      if (authGate) authGate.classList.add("hidden");
+      if (headerActions) headerActions.classList.remove("hidden");
 
       const isLocked = isAdminPanelCurrentlyLocked();
       if (lockGate && workspace) {
@@ -12071,7 +12224,19 @@ git push origin main</pre>
     }
 
     function openWebProgram(programKey, opts) {
-      const key = WEB_PROGRAMS_META[programKey] ? programKey : "SMS_INBOX";
+      let key = WEB_PROGRAMS_META[programKey] ? programKey : "SMS_INBOX";
+      if (key === "ADMIN_PANEL" && !isCurrentUserAuthorizedAdmin()) {
+        // Non-admin users cannot access Admin; render protected gate or return home cleanly
+        if (opts && opts.fromDeepLink) {
+          // Show the restricted Admin Auth Gate so direct #admin-panel link prompts Admin Gmail login
+          renderAdminPanel();
+        } else {
+          showModalToast("অ্যাডমিন সংরক্ষিত", "অ্যাডমিন প্যানেল দেখতে অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।");
+          openWebAccountModal("অ্যাডমিন প্যানেল দেখতে অনুমোদিত অ্যাডমিন জিমেইল দিয়ে লগইন করুন।", "LOGIN");
+          if (activeWebProgram === "ADMIN_PANEL") key = "SMS_INBOX";
+          else return;
+        }
+      }
       const meta = WEB_PROGRAMS_META[key];
       activeWebProgram = key;
 
@@ -12083,11 +12248,13 @@ git push origin main</pre>
 
       // Highlight active sidebar button
       document.querySelectorAll("[data-sidebar-program]").forEach((btn) => {
-        const isMatch = btn.getAttribute("data-sidebar-program") === key;
+        const btnProgram = btn.getAttribute("data-sidebar-program");
+        const isMatch = btnProgram === key;
+        const hiddenCls = (btnProgram === "ADMIN_PANEL" && !isCurrentUserAuthorizedAdmin()) ? "hidden " : "";
         if (isMatch) {
-          btn.className = "w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-bold transition-all bg-blue-600/20 text-white border border-blue-500/40 shadow-sm";
+          btn.className = `${hiddenCls}w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-bold transition-all bg-blue-600/20 text-white border border-blue-500/40 shadow-sm`;
         } else {
-          btn.className = "w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent";
+          btn.className = `${hiddenCls}w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-semibold transition-all text-slate-300 hover:bg-slate-800/75 border border-transparent`;
         }
       });
 
@@ -12145,7 +12312,7 @@ git push origin main</pre>
     window.addEventListener("hashchange", () => {
       const mapped = HASH_TO_PROGRAM[window.location.hash];
       if (mapped && mapped !== activeWebProgram) {
-        openWebProgram(mapped, { updateHash: false, subAnchor: mapped === "INFO_GUIDE" ? window.location.hash : null });
+        openWebProgram(mapped, { updateHash: false, fromDeepLink: true, subAnchor: mapped === "INFO_GUIDE" ? window.location.hash : null });
       }
     });
 
@@ -12154,6 +12321,16 @@ git push origin main</pre>
     function bootstrapPulseWebUi() {
       if (initialPageBootstrapped) return;
       initialPageBootstrapped = true;
+
+      // Restore cached session synchronously so UI & Admin visibility match login state immediately
+      const savedUser = getSavedWebSessionUser();
+      if (savedUser && savedUser.uid) {
+        currentCloudUser = savedUser;
+        applySignedInUI(savedUser);
+      } else {
+        syncAdminSidebarVisibility();
+      }
+
       updateAutoRefreshToggleUI();
       loadSavedPairedDevices();
       renderMultiDeviceSwitcherBar();
@@ -12162,7 +12339,8 @@ git push origin main</pre>
       attachAdminConfigListener();
 
       const initialHash = window.location.hash || "";
-      const initialProgram = HASH_TO_PROGRAM[initialHash] || "SMS_INBOX";
+      let initialProgram = HASH_TO_PROGRAM[initialHash] || "SMS_INBOX";
+      const hasDeepAdminHash = initialProgram === "ADMIN_PANEL";
 
       if (activePairedSessionId) {
         handleSuccessfulScreenPairing({
@@ -12177,6 +12355,7 @@ git push origin main</pre>
 
       openWebProgram(initialProgram, {
         skipScroll: true,
+        fromDeepLink: hasDeepAdminHash,
         updateHash: Boolean(HASH_TO_PROGRAM[initialHash]),
         subAnchor: initialProgram === "INFO_GUIDE" ? initialHash : null
       });
