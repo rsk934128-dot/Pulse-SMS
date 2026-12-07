@@ -29,6 +29,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.repository.QrPairingManager
 import com.example.data.repository.SmsRepository
+import com.example.webrtc.PulseWebRtcManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -259,6 +260,7 @@ class ScreenMonitorService : Service() {
                 pendingHdCapture.set(true) // Capture immediate clean initial frame for Website!
             }
             updateNotification()
+            PulseWebRtcManager.retryPendingScreenOfferIfAny(applicationContext)
 
             serviceScope.launch {
                 val targets = QrPairingManager.getAllTargetSessionIds(applicationContext, activeSessionId)
@@ -298,16 +300,22 @@ class ScreenMonitorService : Service() {
 
         try {
             val isHdSnap = pendingHdCapture.compareAndSet(true, false)
-            if (!_isStreaming.value && !isHdSnap) {
+            val webRtcActive = PulseWebRtcManager.isScreenChannelActive()
+            val webRtcConnected = PulseWebRtcManager.isScreenConnected()
+            if (!_isStreaming.value && !isHdSnap && !webRtcActive) {
                 return
             }
 
             val now = System.currentTimeMillis()
-            val minIntervalMs = if (_qualityMode.value == "HD") 700L else 480L
+            val minIntervalMs = when {
+                webRtcActive -> 70L // Smooth ~14 FPS for WebRTC screen track
+                _qualityMode.value == "HD" -> 700L
+                else -> 480L
+            }
             if (!isHdSnap && (now - lastFrameUploadedMs.get()) < minIntervalMs) {
                 return
             }
-            if (!isHdSnap && uploadInFlight.get()) {
+            if (!isHdSnap && !webRtcActive && uploadInFlight.get()) {
                 return
             }
             lastFrameUploadedMs.set(now)
@@ -355,6 +363,20 @@ class ScreenMonitorService : Service() {
                 }
             } else {
                 cropped
+            }
+
+            if (webRtcActive) {
+                PulseWebRtcManager.pushScreenBitmap(finalBitmap)
+            }
+
+            // If WebRTC P2P is connected and delivering live video directly, skip redundant Firestore base64 frames unless HD snapshot requested
+            if (webRtcConnected && !isHdSnap) {
+                finalBitmap.recycle()
+                return
+            }
+            if (!isHdSnap && uploadInFlight.get()) {
+                finalBitmap.recycle()
+                return
             }
 
             val baos = ByteArrayOutputStream()

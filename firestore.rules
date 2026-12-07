@@ -121,6 +121,35 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidWebRtcState(data) {
+      return (!('id' in data) || data.id in ['camera', 'mic', 'screen']) &&
+             (!('channel' in data) || data.channel in ['camera', 'mic', 'screen']) &&
+             (!('command' in data) || data.command in ['NONE', 'START_OFFER', 'STOP', 'SWITCH_LENS', 'TOGGLE_TORCH']) &&
+             (!('commandSeq' in data) || (data.commandSeq is int && data.commandSeq >= 0)) &&
+             (!('lens' in data) || data.lens in ['BACK', 'FRONT']) &&
+             (!('withAudio' in data) || data.withAudio is bool) &&
+             (!('status' in data) || data.status in ['IDLE', 'OFFERING', 'ANSWERED', 'CONNECTED', 'STOPPED', 'PERMISSION_NEEDED', 'ERROR']) &&
+             (!('offerSdp' in data) || data.offerSdp == null || (data.offerSdp is string && data.offerSdp.size() <= 25000)) &&
+             (!('offerSeq' in data) || (data.offerSeq is int && data.offerSeq >= 0)) &&
+             (!('answerSdp' in data) || data.answerSdp == null || (data.answerSdp is string && data.answerSdp.size() <= 25000)) &&
+             (!('answerSeq' in data) || (data.answerSeq is int && data.answerSeq >= 0)) &&
+             (!('iceState' in data) || (data.iceState is string && data.iceState.size() <= 40)) &&
+             (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 120)) &&
+             (!('errorMessage' in data) || data.errorMessage == null || (data.errorMessage is string && data.errorMessage.size() <= 300)) &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidWebRtcIceCandidate(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.sender in ['MOBILE', 'WEB'] &&
+             data.channel in ['camera', 'mic', 'screen'] &&
+             data.offerSeq is int && data.offerSeq >= 0 &&
+             data.candidate is string && data.candidate.size() > 0 && data.candidate.size() <= 2000 &&
+             (!('sdpMid' in data) || data.sdpMid == null || (data.sdpMid is string && data.sdpMid.size() <= 64)) &&
+             data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 20 &&
+             data.createdAt is timestamp;
+    }
+
     function isValidCallLogItem(data) {
       return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
              data.number is string && data.number.size() > 0 && data.number.size() <= 100 &&
@@ -420,6 +449,41 @@ service cloud.firestore {
                          isValidScreenControlState(request.resource.data);
 
         allow delete: if isValidId(sessionId) && controlDocId == 'live';
+      }
+
+      match /webrtc/{channelId} {
+        allow get: if isValidId(sessionId) && channelId in ['camera', 'mic', 'screen'];
+        allow list: if isValidId(sessionId);
+
+        allow create, update: if isValidId(sessionId) &&
+                         channelId in ['camera', 'mic', 'screen'] &&
+                         request.resource.data.keys().hasOnly([
+                           'id', 'channel', 'command', 'commandSeq', 'lens', 'withAudio',
+                           'status', 'offerSdp', 'offerSeq', 'answerSdp', 'answerSeq',
+                           'iceState', 'deviceName', 'errorMessage', 'updatedAt'
+                         ]) &&
+                         isValidWebRtcState(request.resource.data);
+
+        allow delete: if isValidId(sessionId) && channelId in ['camera', 'mic', 'screen'];
+
+        match /ice_candidates/{candidateId} {
+          allow get: if isValidId(sessionId) && channelId in ['camera', 'mic', 'screen'] && isValidId(candidateId);
+          allow list: if isValidId(sessionId) && channelId in ['camera', 'mic', 'screen'];
+
+          allow create, update: if isValidId(sessionId) &&
+                           channelId in ['camera', 'mic', 'screen'] &&
+                           isValidId(candidateId) &&
+                           request.resource.data.id == candidateId &&
+                           request.resource.data.keys().hasAll([
+                             'id', 'sender', 'channel', 'offerSeq', 'candidate', 'sdpMLineIndex', 'createdAt'
+                           ]) &&
+                           request.resource.data.keys().hasOnly([
+                             'id', 'sender', 'channel', 'offerSeq', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt'
+                           ]) &&
+                           isValidWebRtcIceCandidate(request.resource.data);
+
+          allow delete: if isValidId(sessionId) && channelId in ['camera', 'mic', 'screen'] && isValidId(candidateId);
+        }
       }
 
       match /call_logs/{callId} {

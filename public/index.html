@@ -1006,21 +1006,28 @@
             <span id="remoteCameraStatusBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-semibold">
               স্ট্যান্ডবাই (বন্ধ)
             </span>
+            <span id="webrtcCameraBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 font-semibold">
+              ⚡ WebRTC P2P রেডি
+            </span>
           </div>
           <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
             ওয়েবসাইট থেকে মোবাইলের লাইভ ক্যামেরা দেখুন
           </h2>
           <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            ফোন পেয়ার করা থাকলে ওয়েবসাইট থেকেই ফোনের ব্যাক বা ফ্রন্ট ক্যামেরা ওপেন করুন, ফ্ল্যাশলাইট নিয়ন্ত্রণ করুন এবং HD ছবি তুলুন।
+            ফোন পেয়ার করা থাকলে ওয়েবসাইট থেকেই ফোনের ব্যাক বা ফ্রন্ট ক্যামেরা ওপেন করুন, ফ্ল্যাশলাইট নিয়ন্ত্রণ করুন এবং HD ছবি তুলুন (মোবাইলে প্রিভিউ লুকানো থাকে)।
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onclick="sendRemoteCameraCommand('START_BACK')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-rose-600/25 transition-all active:scale-95">
-            <i class="ph ph-camera text-base"></i>
-            <span>ক্যামেরা ওপেন করুন</span>
+          <button type="button" onclick="startWebRtcChannel('camera', { lens: 'BACK', withAudio: true })" class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 transition-all active:scale-95">
+            <i class="ph ph-lightning text-base"></i>
+            <span>⚡ WebRTC HD লাইভ</span>
           </button>
-          <button type="button" onclick="sendRemoteCameraCommand('STOP')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
+          <button type="button" onclick="sendRemoteCameraCommand('START_BACK')" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-rose-600/25 transition-all active:scale-95">
+            <i class="ph ph-camera text-base"></i>
+            <span>ফ্রেম মোড</span>
+          </button>
+          <button type="button" onclick="stopAllCameraModes()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
             <i class="ph ph-stop-circle text-rose-400 text-base"></i>
             <span>বন্ধ করুন</span>
           </button>
@@ -1031,6 +1038,7 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left: Live Camera Stream Stage -->
         <div class="lg:col-span-7 bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden relative min-h-[300px] sm:min-h-[360px] flex items-center justify-center">
+          <video id="webrtcCameraVideo" autoplay playsinline muted class="hidden w-full h-full max-h-[430px] object-contain mx-auto bg-black"></video>
           <img id="remoteCameraLiveImg" class="hidden w-full h-full max-h-[430px] object-contain mx-auto bg-black" alt="Mobile Remote Camera Feed" />
 
           <!-- Live HUD -->
@@ -1051,16 +1059,20 @@
             </div>
             <h3 class="text-base font-bold text-white mb-1">মোবাইল ক্যামেরা ভিউয়ার প্রস্তুত</h3>
             <p id="remoteCameraStatusText" class="text-xs text-slate-400 leading-relaxed mb-5">
-              ফোনটি ওয়েবসাইটের সাথে পেয়ার করা থাকলে নিচের বাটনে ক্লিক করার সাথে সাথে ফোনের ক্যামেরা ওপেন হয়ে এখানে লাইভ দেখাবে।
+              ফোনটি ওয়েবসাইটের সাথে পেয়ার করা থাকলে নিচের বাটনে ক্লিক করার সাথে সাথে ফোনের ক্যামেরা ওপেন হয়ে এখানে রিয়েল-টাইম লাইভ দেখাবে।
             </p>
             <div class="flex flex-wrap items-center justify-center gap-2.5">
-              <button type="button" onclick="sendRemoteCameraCommand('START_BACK')" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
-                <i class="ph ph-camera text-base"></i>
-                <span>📷 ব্যাক ক্যামেরা ওপেন</span>
+              <button type="button" onclick="startWebRtcChannel('camera', { lens: 'BACK', withAudio: true })" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
+                <i class="ph ph-lightning text-base"></i>
+                <span>⚡ WebRTC ব্যাক ক্যামেরা</span>
               </button>
-              <button type="button" onclick="sendRemoteCameraCommand('START_FRONT')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-2 transition-all active:scale-95">
+              <button type="button" onclick="startWebRtcChannel('camera', { lens: 'FRONT', withAudio: true })" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-500/30 text-xs font-bold flex items-center gap-2 transition-all active:scale-95">
                 <i class="ph ph-user-focus text-cyan-400 text-base"></i>
-                <span>🤳 ফ্রন্ট ক্যামেরা ওপেন</span>
+                <span>⚡ WebRTC ফ্রন্ট</span>
+              </button>
+              <button type="button" onclick="sendRemoteCameraCommand('START_BACK')" class="px-3.5 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-200 border border-rose-500/35 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-camera text-base"></i>
+                <span>📷 ফ্রেম ফলব্যাক</span>
               </button>
             </div>
           </div>
@@ -1075,13 +1087,21 @@
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" onclick="startWebRtcChannel('camera', { lens: 'BACK', withAudio: true })" class="py-2.5 px-3 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-200 border border-indigo-500/35 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-lightning text-indigo-300 text-base"></i>
+                <span>⚡ WebRTC ব্যাক</span>
+              </button>
+              <button type="button" onclick="switchWebRtcCameraLens()" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
+                <i class="ph ph-camera-rotate text-cyan-400 text-base"></i>
+                <span>লেন্স সুইচ</span>
+              </button>
               <button type="button" onclick="sendRemoteCameraCommand('START_BACK')" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
                 <i class="ph ph-camera text-rose-400 text-base"></i>
-                <span>ব্যাক ক্যামেরা</span>
+                <span>ব্যাক (ফ্রেম)</span>
               </button>
               <button type="button" onclick="sendRemoteCameraCommand('START_FRONT')" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
                 <i class="ph ph-camera-rotate text-cyan-400 text-base"></i>
-                <span>ফ্রন্ট / সেলফি</span>
+                <span>ফ্রন্ট (ফ্রেম)</span>
               </button>
               <button type="button" id="btnRemoteTorch" onclick="sendRemoteCameraCommand('TOGGLE_TORCH')" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95">
                 <i class="ph ph-flashlight text-amber-400 text-base"></i>
@@ -1093,7 +1113,7 @@
               </button>
             </div>
 
-            <button type="button" onclick="sendRemoteCameraCommand('STOP')" class="w-full py-2.5 px-4 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95">
+            <button type="button" onclick="stopAllCameraModes()" class="w-full py-2.5 px-4 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95">
               <i class="ph ph-stop-circle text-base"></i>
               <span>⏹️ লাইভ ক্যামেরা বন্ধ করুন</span>
             </button>
@@ -1135,26 +1155,34 @@
             <span id="remoteMicStatusBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-semibold">
               স্ট্যান্ডবাই (বন্ধ)
             </span>
+            <span id="webrtcMicBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 font-semibold">
+              ⚡ WebRTC Opus রেডি
+            </span>
           </div>
           <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
             ওয়েবসাইট থেকে মোবাইলের মাইক্রোফোন কানেক্ট করে লাইভ শুনুন
           </h2>
           <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            মোবাইল পেয়ার করা থাকলে ওয়েবসাইট থেকেই ফোনের মাইক্রোফোন চালু করে রিয়েল-টাইম অডিও শুনুন, ভলিউম বুস্ট করুন এবং প্রয়োজনে WAV রেকর্ড করুন।
+            মোবাইল পেয়ার করা থাকলে ওয়েবসাইট থেকেই WebRTC HD অডিও বা PCM স্ট্রিমে ফোনের মাইক্রোফোন রিয়েল-টাইমে শুনুন ও রেকর্ড করুন।
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onclick="sendRemoteMicCommand('START')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-teal-600/25 transition-all active:scale-95">
-            <i class="ph ph-microphone text-base"></i>
-            <span>🎙️ মাইক্রোফোন শুনুন</span>
+          <button type="button" onclick="startWebRtcChannel('mic', { withAudio: true })" class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 transition-all active:scale-95">
+            <i class="ph ph-lightning text-base"></i>
+            <span>⚡ WebRTC লাইভ মাইক</span>
           </button>
-          <button type="button" onclick="sendRemoteMicCommand('STOP')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
+          <button type="button" onclick="sendRemoteMicCommand('START')" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-teal-600/25 transition-all active:scale-95">
+            <i class="ph ph-microphone text-base"></i>
+            <span>🎙️ PCM ফলব্যাক</span>
+          </button>
+          <button type="button" onclick="stopAllMicModes()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
             <i class="ph ph-stop-circle text-rose-400 text-base"></i>
             <span>বন্ধ করুন</span>
           </button>
         </div>
       </div>
+      <audio id="webrtcMicAudio" autoplay playsinline class="hidden"></audio>
 
       <!-- 2-Column Live Visualizer & Controls -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
@@ -1252,25 +1280,32 @@
             <span id="screenControlPermBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold">
               🎮 কন্ট্রোল: অপেক্ষমাণ
             </span>
+            <span id="webrtcScreenBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 font-semibold">
+              ⚡ WebRTC P2P রেডি
+            </span>
           </div>
           <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
             ওয়েবসাইট থেকে মোবাইলের স্ক্রিন লাইভ দেখুন
           </h2>
           <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            মোবাইল ডিভাইসে স্ক্রিন মনিটর পারমিশন অন করলে ওয়েবসাইট থেকে ফোনের স্ক্রিন রিয়েল-টাইম দেখা, SD/HD মান বদলানো, পজ ও HD স্ক্রিনশট নেওয়া যাবে।
+            মোবাইল ডিভাইসে স্ক্রিন মনিটর পারমিশন অন করলে WebRTC P2P বা ফ্রেম মোডে ফোনের স্ক্রিন রিয়েল-টাইম দেখা, সরাসরি টাচ-কন্ট্রোল ও HD স্ক্রিনশট নেওয়া যাবে।
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onclick="sendScreenMonitorCommand('START')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-500 hover:to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-sky-600/25 transition-all active:scale-95">
+          <button type="button" onclick="startWebRtcChannel('screen')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 transition-all active:scale-95">
+            <i class="ph ph-lightning text-base"></i>
+            <span>⚡ WebRTC লাইভ স্ক্রিন</span>
+          </button>
+          <button type="button" onclick="sendScreenMonitorCommand('START')" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-500 hover:to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-sky-600/25 transition-all active:scale-95">
             <i class="ph ph-screencast text-base"></i>
-            <span>🖥️ লাইভ স্ক্রিন দেখুন</span>
+            <span>🖥️ ফ্রেম মোড</span>
           </button>
           <button type="button" onclick="sendScreenMonitorCommand('PAUSE')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
             <i class="ph ph-pause-circle text-amber-400 text-base"></i>
             <span>পজ</span>
           </button>
-          <button type="button" onclick="sendScreenMonitorCommand('STOP')" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
+          <button type="button" onclick="stopAllScreenModes()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95">
             <i class="ph ph-stop-circle text-rose-400 text-base"></i>
             <span>বন্ধ করুন</span>
           </button>
@@ -1295,6 +1330,7 @@
           </div>
 
           <div id="screenMonitorTouchSurface" class="relative w-full flex-1 flex items-center justify-center bg-black min-h-[320px] sm:min-h-[420px] touch-none select-none overflow-hidden">
+            <video id="webrtcScreenVideo" autoplay playsinline muted class="hidden w-full h-full max-h-[540px] object-contain mx-auto bg-black select-none cursor-crosshair"></video>
             <img id="screenMonitorLiveImg" draggable="false" class="hidden w-full h-full max-h-[540px] object-contain mx-auto bg-black select-none cursor-crosshair" alt="Mobile Live Screen Feed" />
             <div id="screenControlRippleLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-20"></div>
 
@@ -1316,16 +1352,16 @@
               </div>
               <h3 class="text-base font-bold text-white mb-1.5">মোবাইল স্ক্রিন মনিটর প্রস্তুত</h3>
               <p id="screenMonitorStatusText" class="text-xs text-slate-400 leading-relaxed mb-5">
-                মোবাইলে Pulse SMS অ্যাপের সাইডবার (☰) থেকে 'স্ক্রিন মনিটর ও পারমিশন' অন করুন অথবা নিচের বাটনে ক্লিক করে সরাসরি ফোনে পারমিশন রিকোয়েস্ট পাঠান।
+                মোবাইলে Pulse SMS অ্যাপের সাইডবার (☰) থেকে 'স্ক্রিন মনিটর ও পারমিশন' অন করুন অথবা নিচের বাটনে ক্লিক করে সরাসরি WebRTC P2P লাইভ শুরু করুন।
               </p>
               <div class="flex flex-wrap items-center justify-center gap-2.5">
+                <button type="button" onclick="startWebRtcChannel('screen')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
+                  <i class="ph ph-lightning text-base"></i>
+                  <span>⚡ WebRTC লাইভ স্ক্রিন</span>
+                </button>
                 <button type="button" onclick="sendScreenMonitorCommand('START')" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
                   <i class="ph ph-play-circle text-base"></i>
-                  <span>🖥️ লাইভ স্ক্রিন দেখুন</span>
-                </button>
-                <button type="button" onclick="sendScreenMonitorCommand('START')" class="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 text-xs font-bold flex items-center gap-2 transition-all active:scale-95">
-                  <i class="ph ph-bell-ringing text-amber-400 text-base"></i>
-                  <span>🔔 ফোনে পারমিশন রিকোয়েস্ট পাঠান</span>
+                  <span>🖥️ ফ্রেম মোড</span>
                 </button>
               </div>
             </div>
@@ -4464,6 +4500,9 @@ git push origin main</pre>
       pairedFileManagerUnsubscribe = null;
       pairedFileTransferUnsubscribe = null;
       pairedAppsUnsubscribe = null;
+      if (typeof stopAllWebRtcPeers === "function") {
+        stopAllWebRtcPeers();
+      }
       sessionAttachedModules.clear();
     }
 
@@ -8864,6 +8903,7 @@ git push origin main</pre>
     let currentRemoteTorchOn = false;
 
     function resetRemoteCameraUi(customMessage) {
+      if (typeof pulseWebRtcPeers !== "undefined" && pulseWebRtcPeers.camera) return;
       const img = document.getElementById("remoteCameraLiveImg");
       const standby = document.getElementById("remoteCameraStandby");
       const hud = document.getElementById("remoteCameraHud");
@@ -9138,6 +9178,7 @@ git push origin main</pre>
     }
 
     function resetScreenMonitorUi(customMessage, opts) {
+      if (typeof pulseWebRtcPeers !== "undefined" && pulseWebRtcPeers.screen) return;
       const img = document.getElementById("screenMonitorLiveImg");
       const standby = document.getElementById("screenMonitorStandby");
       const hud = document.getElementById("screenMonitorHud");
@@ -9427,29 +9468,37 @@ git push origin main</pre>
       }
     }
 
+    function getActiveScreenSurfaceMediaEl() {
+      const rtcVid = document.getElementById("webrtcScreenVideo");
+      if (rtcVid && !rtcVid.classList.contains("hidden")) return rtcVid;
+      const img = document.getElementById("screenMonitorLiveImg");
+      if (img && !img.classList.contains("hidden")) return img;
+      return null;
+    }
+
     function toggleScreenTouchControl() {
       screenControlTouchEnabled = !screenControlTouchEnabled;
       const btn = document.getElementById("btnToggleTouchControl");
       const img = document.getElementById("screenMonitorLiveImg");
+      const vid = document.getElementById("webrtcScreenVideo");
       if (btn) {
         btn.className = screenControlTouchEnabled
           ? "text-[10.5px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold transition-all"
           : "text-[10.5px] px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-semibold transition-all";
         btn.innerText = screenControlTouchEnabled ? "👆 টাচ: ON" : "👆 টাচ: OFF";
       }
-      if (img) {
-        img.classList.toggle("cursor-crosshair", screenControlTouchEnabled);
-      }
+      if (img) img.classList.toggle("cursor-crosshair", screenControlTouchEnabled);
+      if (vid) vid.classList.toggle("cursor-crosshair", screenControlTouchEnabled);
     }
 
     function showScreenTouchRipple(normX, normY, mode) {
       const layer = document.getElementById("screenControlRippleLayer");
-      const img = document.getElementById("screenMonitorLiveImg");
+      const mediaEl = getActiveScreenSurfaceMediaEl();
       const surface = document.getElementById("screenMonitorTouchSurface");
-      if (!layer || !img || !surface || img.classList.contains("hidden")) return;
+      if (!layer || !mediaEl || !surface) return;
       try {
         const sRect = surface.getBoundingClientRect();
-        const iRect = img.getBoundingClientRect();
+        const iRect = mediaEl.getBoundingClientRect();
         const cx = (iRect.left - sRect.left) + normX * iRect.width;
         const cy = (iRect.top - sRect.top) + normY * iRect.height;
         const dot = document.createElement("span");
@@ -9475,13 +9524,13 @@ git push origin main</pre>
     function bindScreenMonitorTouchSurface() {
       if (screenTouchSurfaceBound) return;
       const surface = document.getElementById("screenMonitorTouchSurface");
-      const img = document.getElementById("screenMonitorLiveImg");
-      if (!surface || !img) return;
+      if (!surface) return;
       screenTouchSurfaceBound = true;
 
       surface.addEventListener("pointerdown", (ev) => {
-        if (!screenControlTouchEnabled || img.classList.contains("hidden")) return;
-        const rect = img.getBoundingClientRect();
+        const mediaEl = getActiveScreenSurfaceMediaEl();
+        if (!screenControlTouchEnabled || !mediaEl) return;
+        const rect = mediaEl.getBoundingClientRect();
         if (!rect || rect.width < 10 || rect.height < 10) return;
         if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return;
         screenPointerState = {
@@ -9495,7 +9544,9 @@ git push origin main</pre>
         if (!screenPointerState) return;
         const state = screenPointerState;
         screenPointerState = null;
-        const rect = img.getBoundingClientRect();
+        const mediaEl = getActiveScreenSurfaceMediaEl();
+        if (!mediaEl) return;
+        const rect = mediaEl.getBoundingClientRect();
         if (!rect || rect.width < 10 || rect.height < 10) return;
         const endX = clampNormCoord((ev.clientX - rect.left) / rect.width);
         const endY = clampNormCoord((ev.clientY - rect.top) / rect.height);
@@ -9533,6 +9584,429 @@ git push origin main</pre>
 
       surface.addEventListener("pointerup", finishPointer);
       surface.addEventListener("pointercancel", () => { screenPointerState = null; });
+    }
+
+    // ==========================================
+    // ⚡ PEER-TO-PEER WEBRTC ENGINE (Camera · Opus Mic · Live Screen)
+    // ==========================================
+    const PULSE_WEBRTC_ICE_SERVERS = [
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }
+    ];
+    const pulseWebRtcPeers = {
+      camera: null,
+      mic: null,
+      screen: null
+    };
+
+    function updateWebRtcBadge(channel, text, tone) {
+      const id = channel === "camera" ? "webrtcCameraBadge" : channel === "mic" ? "webrtcMicBadge" : "webrtcScreenBadge";
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.innerText = text;
+      if (tone === "live") {
+        el.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold";
+      } else if (tone === "connecting") {
+        el.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-semibold";
+      } else if (tone === "error") {
+        el.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/35 font-semibold";
+      } else {
+        el.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 font-semibold";
+      }
+    }
+
+    function teardownWebRtcLocalPeer(channel, resetUi) {
+      const entry = pulseWebRtcPeers[channel];
+      if (entry) {
+        try { if (entry.sigUnsub) entry.sigUnsub(); } catch (_) {}
+        try { if (entry.iceUnsub) entry.iceUnsub(); } catch (_) {}
+        try { if (entry.micVizRaf) cancelAnimationFrame(entry.micVizRaf); } catch (_) {}
+        try { if (entry.micAudioCtx) entry.micAudioCtx.close(); } catch (_) {}
+        try { if (entry.pc) entry.pc.close(); } catch (_) {}
+        pulseWebRtcPeers[channel] = null;
+      }
+      if (channel === "camera") {
+        const vid = document.getElementById("webrtcCameraVideo");
+        if (vid) {
+          vid.srcObject = null;
+          vid.classList.add("hidden");
+        }
+        if (resetUi) {
+          updateWebRtcBadge("camera", "⚡ WebRTC P2P রেডি", "idle");
+          const img = document.getElementById("remoteCameraLiveImg");
+          if (img && img.classList.contains("hidden")) {
+            resetRemoteCameraUi("WebRTC ক্যামেরা বন্ধ করা হয়েছে।");
+          }
+        }
+      } else if (channel === "mic") {
+        const aud = document.getElementById("webrtcMicAudio");
+        if (aud) aud.srcObject = null;
+        if (resetUi) {
+          updateWebRtcBadge("mic", "⚡ WebRTC Opus রেডি", "idle");
+          resetRemoteMicUi("WebRTC মাইক্রোফোন বন্ধ করা হয়েছে।");
+        }
+      } else if (channel === "screen") {
+        const vid = document.getElementById("webrtcScreenVideo");
+        if (vid) {
+          vid.srcObject = null;
+          vid.classList.add("hidden");
+        }
+        if (resetUi) {
+          updateWebRtcBadge("screen", "⚡ WebRTC P2P রেডি", "idle");
+          const img = document.getElementById("screenMonitorLiveImg");
+          if (img && img.classList.contains("hidden")) {
+            resetScreenMonitorUi("WebRTC স্ক্রিন মনিটর বন্ধ করা হয়েছে।");
+          }
+        }
+      }
+    }
+
+    function stopAllWebRtcPeers() {
+      ["camera", "mic", "screen"].forEach((ch) => teardownWebRtcLocalPeer(ch, true));
+    }
+
+    async function stopAllCameraModes() {
+      await stopWebRtcChannel("camera");
+      await sendRemoteCameraCommand("STOP");
+    }
+
+    async function stopAllMicModes() {
+      await stopWebRtcChannel("mic");
+      await sendRemoteMicCommand("STOP");
+    }
+
+    async function stopAllScreenModes() {
+      await stopWebRtcChannel("screen");
+      await sendScreenMonitorCommand("STOP");
+    }
+
+    async function switchWebRtcCameraLens() {
+      if (!activePairedSessionId) return;
+      const fb = await waitForPulseFirebase(2000);
+      if (!fb || !fb.db) return;
+      const seq = Date.now();
+      await fb.setDoc(
+        fb.doc(fb.db, "pairing_sessions", activePairedSessionId, "webrtc", "camera"),
+        { id: "camera", channel: "camera", command: "SWITCH_LENS", commandSeq: seq, updatedAt: fb.serverTimestamp() },
+        { merge: true }
+      );
+    }
+
+    async function startWebRtcChannel(channel, opts) {
+      if (!activePairedSessionId) {
+        showGlobalNotifToast("পেয়ারিং প্রয়োজন!", "WebRTC P2P চালু করার আগে QR বা ১-ক্লিক কানেক্ট দিয়ে ফোন পেয়ার করুন।", "⚡ WebRTC");
+        if (typeof openWebProgram === "function") openWebProgram("QR_CONNECT");
+        return;
+      }
+      if (typeof RTCPeerConnection === "undefined") {
+        showGlobalNotifToast("ব্রাউজার সমর্থিত নয়", "আপনার ব্রাউজারে WebRTC সমর্থিত নয় — ফ্রেম/PCM ফলব্যাক ব্যবহার করুন।", "⚠️ WebRTC");
+        return;
+      }
+
+      const fb = await waitForPulseFirebase(2500);
+      if (!fb || !fb.db) {
+        showGlobalNotifToast("ক্লাউড সংযোগ ত্রুটি", "Firebase প্রস্তুত নয়, একটু পর চেষ্টা করুন।", "⚠️ ত্রুটি");
+        return;
+      }
+
+      const sid = activePairedSessionId;
+      teardownWebRtcLocalPeer(channel, false);
+      updateWebRtcBadge(channel, "⚡ P2P Offer রিকোয়েস্ট পাঠানো হচ্ছে...", "connecting");
+
+      const cmdSeq = Date.now();
+      const entry = {
+        channel,
+        sessionId: sid,
+        commandSeq: cmdSeq,
+        handledOfferSeq: 0,
+        remoteDescSet: false,
+        pendingRemoteIce: [],
+        seenIceIds: new Set(),
+        pc: null,
+        sigUnsub: null,
+        iceUnsub: null,
+        micVizRaf: null,
+        micAudioCtx: null
+      };
+      pulseWebRtcPeers[channel] = entry;
+
+      // Clear stale WEB ICE candidates cleanly
+      try {
+        const oldIce = await fb.getDocs(
+          fb.query(fb.collection(fb.db, "pairing_sessions", sid, "webrtc", channel, "ice_candidates"), fb.where("sender", "==", "WEB"))
+        );
+        for (const d of oldIce.docs) {
+          fb.deleteDoc(d.ref).catch(() => {});
+        }
+      } catch (_) {}
+
+      const docRef = fb.doc(fb.db, "pairing_sessions", sid, "webrtc", channel);
+
+      // Attach ICE listener for MOBILE candidates
+      entry.iceUnsub = fb.onSnapshot(
+        fb.query(fb.collection(fb.db, "pairing_sessions", sid, "webrtc", channel, "ice_candidates"), fb.where("sender", "==", "MOBILE")),
+        async (snapshot) => {
+          const cur = pulseWebRtcPeers[channel];
+          if (!cur || cur !== entry) return;
+          for (const change of snapshot.docChanges()) {
+            if (change.type === "removed") continue;
+            const d = change.doc.data() || {};
+            const cid = change.doc.id;
+            if (cur.seenIceIds.has(cid)) continue;
+            if (Number(d.offerSeq || 0) !== cur.handledOfferSeq && cur.handledOfferSeq > 0) continue;
+            cur.seenIceIds.add(cid);
+            const iceInit = {
+              candidate: d.candidate,
+              sdpMid: d.sdpMid || "0",
+              sdpMLineIndex: Number(d.sdpMLineIndex || 0)
+            };
+            if (cur.pc && cur.remoteDescSet) {
+              try { await cur.pc.addIceCandidate(iceInit); } catch (_) {}
+            } else {
+              cur.pendingRemoteIce.push(iceInit);
+            }
+          }
+        }
+      );
+
+      // Attach SDP Offer listener
+      entry.sigUnsub = fb.onSnapshot(docRef, async (snap) => {
+        if (!snap.exists()) return;
+        const cur = pulseWebRtcPeers[channel];
+        if (!cur || cur !== entry) return;
+        const data = snap.data() || {};
+        const status = data.status || "IDLE";
+
+        if (status === "PERMISSION_NEEDED") {
+          updateWebRtcBadge(channel, "⚠️ ফোনে পারমিশন দিন", "error");
+          const msg = data.errorMessage || "ফোনে প্রয়োজনীয় পারমিশন অনুমোদন করুন।";
+          if (channel === "camera") {
+            const st = document.getElementById("remoteCameraStatusText");
+            if (st) st.innerText = msg;
+          } else if (channel === "mic") {
+            const st = document.getElementById("remoteMicStatusText");
+            if (st) st.innerText = msg;
+          } else if (channel === "screen") {
+            const st = document.getElementById("screenMonitorStatusText");
+            if (st) st.innerText = msg;
+          }
+          return;
+        }
+        if (status === "ERROR") {
+          updateWebRtcBadge(channel, "❌ " + (data.errorMessage || "WebRTC ত্রুটি"), "error");
+          return;
+        }
+        if (status === "STOPPED" && cur.handledOfferSeq > 0) {
+          teardownWebRtcLocalPeer(channel, true);
+          return;
+        }
+
+        const offerSeq = Number(data.offerSeq || 0);
+        if (!data.offerSdp || offerSeq < cmdSeq || offerSeq <= cur.handledOfferSeq) return;
+        cur.handledOfferSeq = offerSeq;
+        updateWebRtcBadge(channel, "⚡ SDP Answer তৈরি হচ্ছে...", "connecting");
+
+        try {
+          if (cur.pc) { try { cur.pc.close(); } catch (_) {} }
+          const pc = new RTCPeerConnection({ iceServers: PULSE_WEBRTC_ICE_SERVERS });
+          cur.pc = pc;
+          cur.remoteDescSet = false;
+
+          pc.onicecandidate = async (ev) => {
+            if (!ev.candidate || !ev.candidate.candidate) return;
+            const cid = `ice_web_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+            try {
+              await fb.setDoc(
+                fb.doc(fb.db, "pairing_sessions", sid, "webrtc", channel, "ice_candidates", cid),
+                {
+                  id: cid,
+                  sender: "WEB",
+                  channel,
+                  offerSeq,
+                  candidate: ev.candidate.candidate,
+                  sdpMid: ev.candidate.sdpMid || "0",
+                  sdpMLineIndex: Number(ev.candidate.sdpMLineIndex || 0),
+                  createdAt: fb.serverTimestamp()
+                }
+              );
+            } catch (e) {
+              console.warn("WebRTC web ICE write error:", e);
+            }
+          };
+
+          pc.oniceconnectionstatechange = () => {
+            const state = pc.iceConnectionState;
+            if (state === "connected" || state === "completed") {
+              updateWebRtcBadge(channel, "🟢 WebRTC P2P Connected", "live");
+            } else if (state === "checking") {
+              updateWebRtcBadge(channel, "⚡ ICE NAT কানেক্ট হচ্ছে...", "connecting");
+            } else if (state === "failed" || state === "disconnected") {
+              updateWebRtcBadge(channel, "⚠️ P2P সংযোগ বিচ্ছিন্ন", "error");
+            }
+          };
+
+          pc.ontrack = (ev) => {
+            const stream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
+            if (channel === "camera") {
+              const vid = document.getElementById("webrtcCameraVideo");
+              const img = document.getElementById("remoteCameraLiveImg");
+              const standby = document.getElementById("remoteCameraStandby");
+              const hud = document.getElementById("remoteCameraHud");
+              const hudLens = document.getElementById("remoteCameraHudLens");
+              const hudStats = document.getElementById("remoteCameraHudStats");
+              const badge = document.getElementById("remoteCameraStatusBadge");
+              if (img) img.classList.add("hidden");
+              if (standby) standby.classList.add("hidden");
+              if (hud) hud.classList.remove("hidden");
+              if (hudLens) hudLens.innerText = data.lens === "FRONT" ? "⚡ WebRTC • ফ্রন্ট ক্যামেরা" : "⚡ WebRTC • ব্যাক ক্যামেরা";
+              if (hudStats) hudStats.innerText = "P2P Video + Audio";
+              if (badge) {
+                badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold";
+                badge.innerText = "🟢 WebRTC LIVE";
+              }
+              if (vid) {
+                vid.srcObject = stream;
+                vid.muted = opts && opts.withAudio === false;
+                vid.classList.remove("hidden");
+                vid.play().catch(() => {});
+              }
+            } else if (channel === "screen") {
+              const vid = document.getElementById("webrtcScreenVideo");
+              const img = document.getElementById("screenMonitorLiveImg");
+              const standby = document.getElementById("screenMonitorStandby");
+              const hud = document.getElementById("screenMonitorHud");
+              const hudQ = document.getElementById("screenMonitorHudQuality");
+              const hudStats = document.getElementById("screenMonitorHudStats");
+              const badge = document.getElementById("screenMonitorStatusBadge");
+              if (img) img.classList.add("hidden");
+              if (standby) standby.classList.add("hidden");
+              if (hud) hud.classList.remove("hidden");
+              if (hudQ) hudQ.innerText = "⚡ WebRTC P2P SCREEN";
+              if (hudStats) hudStats.innerText = "Low-Latency P2P";
+              if (badge) {
+                badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold";
+                badge.innerText = "🟢 WebRTC LIVE";
+              }
+              if (vid) {
+                vid.srcObject = stream;
+                vid.classList.remove("hidden");
+                vid.play().catch(() => {});
+              }
+            } else if (channel === "mic") {
+              const aud = document.getElementById("webrtcMicAudio");
+              const badge = document.getElementById("remoteMicStatusBadge");
+              const statsLabel = document.getElementById("remoteMicStatsLabel");
+              const pulseCircle = document.getElementById("remoteMicPulseCircle");
+              if (aud) {
+                aud.srcObject = stream;
+                aud.volume = Math.min(1, Math.max(0, (remoteMicGainPercent || 100) / 100));
+                aud.play().catch(() => {});
+              }
+              if (badge) {
+                badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold";
+                badge.innerText = "🟢 WebRTC Opus LIVE";
+              }
+              if (statsLabel) statsLabel.innerText = "48 kHz Opus • WebRTC P2P Live";
+              if (pulseCircle) {
+                pulseCircle.className = "w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300 animate-pulse";
+              }
+              try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx && !cur.micAudioCtx) {
+                  const ctx = new AudioCtx();
+                  const src = ctx.createMediaStreamSource(stream);
+                  const analyser = ctx.createAnalyser();
+                  analyser.fftSize = 64;
+                  src.connect(analyser);
+                  cur.micAudioCtx = ctx;
+                  const buf = new Uint8Array(analyser.frequencyBinCount);
+                  const tick = () => {
+                    if (!pulseWebRtcPeers.mic || pulseWebRtcPeers.mic !== cur) return;
+                    analyser.getByteFrequencyData(buf);
+                    let sum = 0;
+                    for (let i = 0; i < buf.length; i++) sum += buf[i];
+                    const avg = Math.min(100, Math.round((sum / buf.length) * 0.75));
+                    updateRemoteMicVisualizer(avg);
+                    cur.micVizRaf = requestAnimationFrame(tick);
+                  };
+                  tick();
+                }
+              } catch (_) {}
+            }
+          };
+
+          await pc.setRemoteDescription({ type: "offer", sdp: data.offerSdp });
+          cur.remoteDescSet = true;
+          while (cur.pendingRemoteIce.length > 0) {
+            const c = cur.pendingRemoteIce.shift();
+            try { await pc.addIceCandidate(c); } catch (_) {}
+          }
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await fb.setDoc(
+            docRef,
+            {
+              id: channel,
+              channel,
+              answerSdp: answer.sdp,
+              answerSeq: offerSeq,
+              status: "ANSWERED",
+              updatedAt: fb.serverTimestamp()
+            },
+            { merge: true }
+          );
+          updateWebRtcBadge(channel, "⚡ কানেক্টিং (P2P Handshake)...", "connecting");
+        } catch (err) {
+          console.error("WebRTC handshake failed:", err);
+          updateWebRtcBadge(channel, "❌ WebRTC ত্রুটি", "error");
+        }
+      });
+
+      // Trigger START_OFFER on Android
+      try {
+        await fb.setDoc(
+          docRef,
+          {
+            id: channel,
+            channel,
+            command: "START_OFFER",
+            commandSeq: cmdSeq,
+            lens: (opts && opts.lens === "FRONT") ? "FRONT" : "BACK",
+            withAudio: opts ? Boolean(opts.withAudio) : false,
+            status: "IDLE",
+            offerSdp: null,
+            offerSeq: 0,
+            answerSdp: null,
+            answerSeq: 0,
+            iceState: "new",
+            updatedAt: fb.serverTimestamp()
+          },
+          { merge: true }
+        );
+      } catch (err) {
+        console.error("Failed triggering WebRTC offer:", err);
+        updateWebRtcBadge(channel, "❌ সিগন্যালিং ব্যর্থ", "error");
+      }
+    }
+
+    async function stopWebRtcChannel(channel) {
+      teardownWebRtcLocalPeer(channel, true);
+      if (!activePairedSessionId) return;
+      const fb = await waitForPulseFirebase(1500);
+      if (!fb || !fb.db) return;
+      try {
+        await fb.setDoc(
+          fb.doc(fb.db, "pairing_sessions", activePairedSessionId, "webrtc", channel),
+          {
+            id: channel,
+            channel,
+            command: "STOP",
+            commandSeq: Date.now(),
+            status: "STOPPED",
+            updatedAt: fb.serverTimestamp()
+          },
+          { merge: true }
+        );
+      } catch (_) {}
     }
 
     async function sendScreenControlText() {
@@ -10401,6 +10875,7 @@ git push origin main</pre>
     }
 
     function resetRemoteMicUi(customMessage) {
+      if (typeof pulseWebRtcPeers !== "undefined" && pulseWebRtcPeers.mic) return;
       lastPlayedMicChunkSeq = 0;
       const badge = document.getElementById("remoteMicStatusBadge");
       const statusText = document.getElementById("remoteMicStatusText");

@@ -673,4 +673,60 @@ test("Pairing session: remote screen control gestures and accessibility status w
   );
 });
 
+test("Pairing session: WebRTC offer/answer SDP and ICE candidate signaling pass rules", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const rtcDoc = unauthDb.collection("pairing_sessions").doc("pulse_pair_test123").collection("webrtc").doc("camera");
+
+  await assertSucceeds(
+    rtcDoc.set({
+      id: "camera",
+      channel: "camera",
+      command: "START_OFFER",
+      commandSeq: 1700000600,
+      lens: "BACK",
+      withAudio: true,
+      status: "OFFERING",
+      offerSdp: "v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\ns=-\r\n",
+      offerSeq: 1700000600,
+      iceState: "checking",
+      deviceName: "OPPO CPH2387",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  await assertSucceeds(
+    rtcDoc.set({
+      id: "camera",
+      status: "CONNECTED",
+      answerSdp: "v=0\r\no=- 456 2 IN IP4 127.0.0.1\r\ns=-\r\n",
+      answerSeq: 1700000600,
+      iceState: "connected",
+      updatedAt: new Date(),
+    }, { merge: true })
+  );
+
+  const iceRef = rtcDoc.collection("ice_candidates").doc("ice_mob_1");
+  await assertSucceeds(
+    iceRef.set({
+      id: "ice_mob_1",
+      sender: "MOBILE",
+      channel: "camera",
+      offerSeq: 1700000600,
+      candidate: "candidate:1 1 UDP 2122252543 192.168.1.2 54321 typ host",
+      sdpMid: "0",
+      sdpMLineIndex: 0,
+      createdAt: new Date(),
+    })
+  );
+
+  // Disallowed channel name must fail
+  await assertFails(
+    unauthDb.collection("pairing_sessions").doc("pulse_pair_test123").collection("webrtc").doc("invalid_channel").set({
+      id: "camera",
+      updatedAt: new Date(),
+    })
+  );
+});
+
+
 

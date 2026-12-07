@@ -81,9 +81,11 @@ import com.example.ui.components.ComposeDialog
 import com.example.ui.components.DeviceAppsSheet
 import com.example.ui.components.FileManagerSheet
 import com.example.ui.components.MultiDeviceDialog
+import com.example.ui.components.NotificationAccessGuideDialog
 import com.example.ui.components.ProvideSafeTextToolbar
 import com.example.ui.components.RemoteCameraBridgeOverlay
 import com.example.ui.components.RemoteMicBridgeOverlay
+import com.example.ui.components.RestrictedSettingMode
 import com.example.ui.components.SmsPermissionRationaleDialog
 import com.example.ui.components.WebSyncSheet
 import com.example.ui.screens.ChatThreadScreen
@@ -338,6 +340,7 @@ fun SmsAppRoot(
     var showCallDialer by remember { mutableStateOf(false) }
     var dialerInitialNumber by remember { mutableStateOf("") }
     var showWebSync by remember { mutableStateOf(false) }
+    var showNotificationRestrictedGuide by remember { mutableStateOf(false) }
     var showFileManager by remember { mutableStateOf(false) }
     var showDeviceApps by remember { mutableStateOf(false) }
     var showMultiDevice by remember { mutableStateOf(false) }
@@ -677,7 +680,13 @@ fun SmsAppRoot(
     val onFixFeature: (String) -> Unit = { featureKey ->
         when (featureKey) {
             "sms" -> onRequestPermissions()
-            "notifications" -> viewModel.openNotificationAccessSettings()
+            "notifications" -> {
+                if (hasNotificationAccess) {
+                    viewModel.openNotificationAccessSettings()
+                } else {
+                    showNotificationRestrictedGuide = true
+                }
+            }
             "callLogs" -> onSyncCallLogsOrRequestPermission()
             "callRecorder" -> requestCallRecorderAndLocationPermissions()
             "location" -> onTurnOnDeviceLocation()
@@ -1825,38 +1834,25 @@ fun SmsAppRoot(
         )
     }
 
+    if (showNotificationRestrictedGuide) {
+        NotificationAccessGuideDialog(
+            language = currentLanguage,
+            hasNotificationAccess = hasNotificationAccess,
+            guideMode = RestrictedSettingMode.NOTIFICATIONS,
+            onOpenNotificationAccessSettings = { viewModel.openNotificationAccessSettings() },
+            onOpenAppInfoSettings = { viewModel.openAppInfoSettings() },
+            onDismiss = { showNotificationRestrictedGuide = false }
+        )
+    }
+
     if (screenControlPermissionNeeded) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissScreenControlPermissionPrompt() },
-            title = {
-                Text(
-                    text = if (currentLanguage == "BN") "🎮 রিমোট স্ক্রিন কন্ট্রোল চালু করুন" else "🎮 Enable Remote Screen Control",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = if (currentLanguage == "BN") {
-                        "ওয়েবসাইট থেকে মোবাইলের স্ক্রিনে টাচ, সোয়াইপ, ব্যাক/হোম এবং টেক্সট ইনপুট নিয়ন্ত্রণ করতে Accessibility Settings → 'Pulse SMS Screen Control' অন করুন।"
-                    } else {
-                        "Turn on Accessibility Settings → 'Pulse SMS Screen Control' so your paired website can tap, swipe, navigate (Back/Home/Recents), and type on this phone."
-                    }
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.openScreenControlSettings()
-                    }
-                ) {
-                    Text(if (currentLanguage == "BN") "🎮 কন্ট্রোল সেটিংস খুলুন" else "🎮 Open Control Settings")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissScreenControlPermissionPrompt() }) {
-                    Text(if (currentLanguage == "BN") "পরে" else "Later")
-                }
-            }
+        NotificationAccessGuideDialog(
+            language = currentLanguage,
+            hasNotificationAccess = isScreenControlEnabled,
+            guideMode = RestrictedSettingMode.ACCESSIBILITY,
+            onOpenNotificationAccessSettings = { viewModel.openScreenControlSettings() },
+            onOpenAppInfoSettings = { viewModel.openAppInfoSettings() },
+            onDismiss = { viewModel.dismissScreenControlPermissionPrompt() }
         )
     }
 }

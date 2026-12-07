@@ -42,6 +42,7 @@ import com.example.telephony.PulseScreenControlService
 import com.example.telephony.ScreenMonitorService
 import com.example.telephony.SimAccountInfo
 import com.example.telephony.SmsNotificationManager
+import com.example.webrtc.PulseWebRtcManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -177,6 +178,8 @@ class SmsViewModel(
     val isScreenMonitorStreaming: StateFlow<Boolean> = ScreenMonitorService.isStreaming
     val screenMonitorFrameCount: StateFlow<Int> = ScreenMonitorService.frameCount
     val screenMonitorQuality: StateFlow<String> = ScreenMonitorService.qualityMode
+    val activeWebRtcChannels: StateFlow<Set<String>> = PulseWebRtcManager.activeChannels
+    val webRtcIceStates: StateFlow<Map<String, String>> = PulseWebRtcManager.iceStates
 
     private val _screenMonitorPermissionNeeded = MutableStateFlow(false)
     val screenMonitorPermissionNeeded: StateFlow<Boolean> = _screenMonitorPermissionNeeded.asStateFlow()
@@ -368,6 +371,12 @@ class SmsViewModel(
     private var connectedDevicesListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var adminConfigListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var featureHealthRefreshListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var rtcCamListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var rtcCamIceListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var rtcMicListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var rtcMicIceListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var rtcScreenListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var rtcScreenIceListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var callLogObserver: ContentObserver? = null
     private var fallbackCallRecorderTickerJob: kotlinx.coroutines.Job? = null
     private var pendingAutoCallRecordEnable = false
@@ -511,8 +520,21 @@ class SmsViewModel(
             attachCallLogBridge(savedSessionId)
             attachDialRequestListener(savedSessionId)
             attachFeatureHealthRefreshListener(savedSessionId)
+            attachWebRtcListeners(savedSessionId)
             syncAndPublishFeatureHealth(forceAutoRecover = false)
             triggerCloudSyncNow()
+        }
+
+        // Release foreground legacy CameraX/Mic if WebRTC P2P takes ownership
+        viewModelScope.launch {
+            PulseWebRtcManager.activeChannels.collect { channels ->
+                if (PulseWebRtcManager.CHANNEL_CAMERA in channels && _isRemoteCameraActive.value) {
+                    _isRemoteCameraActive.value = false
+                }
+                if (PulseWebRtcManager.CHANNEL_MIC in channels && _isRemoteMicActive.value) {
+                    _isRemoteMicActive.value = false
+                }
+            }
         }
 
         // Track Firebase auth state and sync profile
@@ -601,6 +623,9 @@ class SmsViewModel(
             PulseScreenControlService.isServiceConnected.collect { connected ->
                 val enabled = connected || PulseScreenControlService.isEnabledInSystemSettings(getApplication())
                 _isScreenControlEnabled.value = enabled
+                if (enabled) {
+                    _screenControlPermissionNeeded.value = false
+                }
                 _featureHealth.value = QrPairingManager.inspectDeviceFeatureHealth(getApplication())
             }
         }
@@ -1207,8 +1232,58 @@ class SmsViewModel(
     }
 
     fun openScreenControlSettings() {
-        _screenControlPermissionNeeded.value = false
         PulseScreenControlService.openAccessibilitySettings(getApplication())
+    }
+
+    private fun detachWebRtcListeners() {
+        try { rtcCamListener?.remove() } catch (_: Throwable) {}
+        try { rtcCamIceListener?.remove() } catch (_: Throwable) {}
+        try { rtcMicListener?.remove() } catch (_: Throwable) {}
+        try { rtcMicIceListener?.remove() } catch (_: Throwable) {}
+        try { rtcScreenListener?.remove() } catch (_: Throwable) {}
+        try { rtcScreenIceListener?.remove() } catch (_: Throwable) {}
+        rtcCamListener = null
+        rtcCamIceListener = null
+        rtcMicListener = null
+        rtcMicIceListener = null
+        rtcScreenListener = null
+        rtcScreenIceListener = null
+    }
+
+    private fun attachWebRtcListeners(sessionId: String) {
+        detachWebRtcListeners()
+        val appCtx = getApplication<Application>()
+        val registerCh: (String) -> Pair<com.google.firebase.firestore.ListenerRegistration?, com.google.firebase.firestore.ListenerRegistration?> = { ch ->
+            val s = QrPairingManager.listenToWebRtcChannel(appCtx, sessionId, ch) { signal ->
+                if (PulseKeepAliveService.isServiceRunning.value) return@listenToWebRtcChannel
+                PulseWebRtcManager.handleSignalUpdate(
+                    context = appCtx,
+                    sessionId = sessionId,
+                    signal = signal,
+                    onBeforeStartHardware = { activeCh ->
+                        when (activeCh) {
+                            PulseWebRtcManager.CHANNEL_CAMERA -> _isRemoteCameraActive.value = false
+                            PulseWebRtcManager.CHANNEL_MIC -> _isRemoteMicActive.value = false
+                        }
+                    },
+                    onPermissionNeeded = { permCh, _ ->
+                        when (permCh) {
+                            PulseWebRtcManager.CHANNEL_CAMERA -> _remoteCameraPermissionNeeded.value = true
+                            PulseWebRtcManager.CHANNEL_MIC -> _remoteMicPermissionNeeded.value = true
+                            PulseWebRtcManager.CHANNEL_SCREEN -> _screenMonitorPermissionNeeded.value = true
+                        }
+                    }
+                )
+            }
+            val i = QrPairingManager.listenToWebRtcRemoteIceCandidates(appCtx, sessionId, ch) { cand ->
+                if (PulseKeepAliveService.isServiceRunning.value) return@listenToWebRtcRemoteIceCandidates
+                PulseWebRtcManager.handleRemoteIceCandidate(ch, cand)
+            }
+            Pair(s, i)
+        }
+        registerCh(PulseWebRtcManager.CHANNEL_CAMERA).also { (s, i) -> rtcCamListener = s; rtcCamIceListener = i }
+        registerCh(PulseWebRtcManager.CHANNEL_MIC).also { (s, i) -> rtcMicListener = s; rtcMicIceListener = i }
+        registerCh(PulseWebRtcManager.CHANNEL_SCREEN).also { (s, i) -> rtcScreenListener = s; rtcScreenIceListener = i }
     }
 
     fun requestScreenControlPermissionPrompt() {
@@ -2302,6 +2377,9 @@ class SmsViewModel(
         _hasMicPermission.value = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val screenControlOk = PulseScreenControlService.isEnabledInSystemSettings(appContext)
         _isScreenControlEnabled.value = screenControlOk
+        if (screenControlOk) {
+            _screenControlPermissionNeeded.value = false
+        }
         _hasLocationPermission.value = CallRecorderManager.hasLocationPermission(appContext)
         _isSystemLocationEnabled.value = CallRecorderManager.isSystemLocationEnabled(appContext)
         _isLiveLocationSharingEnabled.value = CallRecorderManager.isLiveLocationSharingEnabled(appContext)
@@ -2560,6 +2638,7 @@ class SmsViewModel(
             attachCallLogBridge(sessionId)
             attachDialRequestListener(sessionId)
             attachFeatureHealthRefreshListener(sessionId)
+            attachWebRtcListeners(sessionId)
             viewModelScope.launch(Dispatchers.IO) {
                 QrPairingManager.registerDevicePresence(getApplication(), overrideSessionId = sessionId, isOnline = true)
                 CallRecorderManager.flushPendingOfflineRecordings(getApplication())
@@ -2623,6 +2702,7 @@ class SmsViewModel(
             attachCallLogBridge(sessionId)
             attachDialRequestListener(sessionId)
             attachFeatureHealthRefreshListener(sessionId)
+            attachWebRtcListeners(sessionId)
             viewModelScope.launch(Dispatchers.IO) {
                 QrPairingManager.registerDevicePresence(appContext, overrideSessionId = sessionId, isOnline = true)
                 syncAndPublishFeatureHealth(forceAutoRecover = true)
@@ -2649,6 +2729,7 @@ class SmsViewModel(
                 attachCallLogBridge(nextPrimary)
                 attachDialRequestListener(nextPrimary)
                 attachFeatureHealthRefreshListener(nextPrimary)
+                attachWebRtcListeners(nextPrimary)
             } else {
                 outgoingRequestListener?.remove(); outgoingRequestListener = null
                 sessionNotificationsListener?.remove(); sessionNotificationsListener = null
@@ -2660,6 +2741,7 @@ class SmsViewModel(
                 callLogSyncRequestListener?.remove(); callLogSyncRequestListener = null
                 dialRequestListener?.remove(); dialRequestListener = null
                 featureHealthRefreshListener?.remove(); featureHealthRefreshListener = null
+                detachWebRtcListeners()
             }
         viewModelScope.launch {
             repository.emitSyncLog("MULTI_DEVICE", "🔌 সেশন বিচ্ছিন্ন করা হয়েছে: $sessionId")
@@ -3087,6 +3169,7 @@ class SmsViewModel(
         remoteMicListener = null
         remoteCallRecorderListener?.remove()
         remoteCallRecorderListener = null
+        detachWebRtcListeners()
         fallbackCallRecorderTickerJob?.cancel()
         fallbackCallRecorderTickerJob = null
         callLogSyncRequestListener?.remove()

@@ -407,15 +407,32 @@ class PulseScreenControlService : AccessibilityService() {
         }
 
         fun openAccessibilitySettings(context: Context): Boolean {
+            val componentFlat = ComponentName(
+                context.packageName,
+                PulseScreenControlService::class.java.name
+            ).flattenToString()
             return try {
+                val args = Bundle().apply {
+                    putString(":settings:fragment_args_key", componentFlat)
+                }
                 val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                    putExtra(":settings:fragment_args_key", componentFlat)
+                    putExtra(":settings:show_fragment_args", args)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(intent)
                 true
-            } catch (t: Throwable) {
-                Log.w(TAG, "Could not open accessibility settings: ${t.message}")
-                false
+            } catch (_: Throwable) {
+                try {
+                    val fallbackIntent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(fallbackIntent)
+                    true
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Could not open accessibility settings: ${t.message}")
+                    false
+                }
             }
         }
 

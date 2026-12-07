@@ -161,7 +161,7 @@ fun WebSyncSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showRestrictedGuide by remember { mutableStateOf(false) }
+    var activeRestrictedGuideMode by remember { mutableStateOf<RestrictedSettingMode?>(null) }
 
     var customSender by remember { mutableStateOf("+8801911998877") }
     var customBody by remember { mutableStateOf("হ্যালো! কেমন আছেন? এটি একটি লাইভ টেস্ট এসএমএস।") }
@@ -895,7 +895,7 @@ fun WebSyncSheet(
                                 if (hasNotificationAccess) {
                                     onOpenNotificationAccessSettings()
                                 } else {
-                                    showRestrictedGuide = true
+                                    activeRestrictedGuideMode = RestrictedSettingMode.NOTIFICATIONS
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -1240,7 +1240,13 @@ fun WebSyncSheet(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 OutlinedButton(
-                                    onClick = onOpenScreenControlSettings,
+                                    onClick = {
+                                        if (isScreenControlEnabled) {
+                                            onOpenScreenControlSettings()
+                                        } else {
+                                            activeRestrictedGuideMode = RestrictedSettingMode.ACCESSIBILITY
+                                        }
+                                    },
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -1256,6 +1262,47 @@ fun WebSyncSheet(
                                         fontWeight = FontWeight.Bold,
                                         color = if (isScreenControlEnabled) Color(0xFF059669) else Color(0xFF0284C7)
                                     )
+                                }
+                            }
+
+                            if (!isScreenControlEnabled) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFFFFFBEB),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = if (language == "BN") "Restricted setting দেখালে App Info → ⋮ Allow restricted settings দিন"
+                                            else "Restricted setting? Open App Info → ⋮ Allow restricted",
+                                            fontSize = 10.5.sp,
+                                            color = Color(0xFF92400E),
+                                            modifier = Modifier.weight(1f),
+                                            lineHeight = 14.sp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        OutlinedButton(
+                                            onClick = onOpenAppInfoSettings,
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("websync_screen_control_app_info_button")
+                                        ) {
+                                            Text(
+                                                text = "App Info",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFB45309)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1800,13 +1847,25 @@ fun WebSyncSheet(
         }
     }
 
-    if (showRestrictedGuide) {
+    activeRestrictedGuideMode?.let { mode ->
+        val isPermissionReady = if (mode == RestrictedSettingMode.NOTIFICATIONS) {
+            hasNotificationAccess
+        } else {
+            isScreenControlEnabled
+        }
         NotificationAccessGuideDialog(
             language = language,
-            hasNotificationAccess = hasNotificationAccess,
-            onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
+            hasNotificationAccess = isPermissionReady,
+            guideMode = mode,
+            onOpenNotificationAccessSettings = {
+                if (mode == RestrictedSettingMode.NOTIFICATIONS) {
+                    onOpenNotificationAccessSettings()
+                } else {
+                    onOpenScreenControlSettings()
+                }
+            },
             onOpenAppInfoSettings = onOpenAppInfoSettings,
-            onDismiss = { showRestrictedGuide = false }
+            onDismiss = { activeRestrictedGuideMode = null }
         )
     }
 }

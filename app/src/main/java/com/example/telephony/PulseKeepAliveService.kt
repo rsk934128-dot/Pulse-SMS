@@ -53,6 +53,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.repository.QrPairingManager
 import com.example.data.repository.SmsRepository
+import com.example.webrtc.PulseWebRtcManager
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +110,12 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         var fileTransferListener: ListenerRegistration? = null,
         var deviceAppsListener: ListenerRegistration? = null,
         var featureHealthRefreshListener: ListenerRegistration? = null,
+        var rtcCameraListener: ListenerRegistration? = null,
+        var rtcCameraIceListener: ListenerRegistration? = null,
+        var rtcMicListener: ListenerRegistration? = null,
+        var rtcMicIceListener: ListenerRegistration? = null,
+        var rtcScreenListener: ListenerRegistration? = null,
+        var rtcScreenIceListener: ListenerRegistration? = null,
         var lastHandledCallSyncSeq: Long = 0L,
         var lastHandledHealthRefreshSeq: Long = 0L,
         var lastProcessedMicCommandSeq: Long = -1L,
@@ -135,6 +142,12 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
             try { fileTransferListener?.remove() } catch (_: Throwable) {}
             try { deviceAppsListener?.remove() } catch (_: Throwable) {}
             try { featureHealthRefreshListener?.remove() } catch (_: Throwable) {}
+            try { rtcCameraListener?.remove() } catch (_: Throwable) {}
+            try { rtcCameraIceListener?.remove() } catch (_: Throwable) {}
+            try { rtcMicListener?.remove() } catch (_: Throwable) {}
+            try { rtcMicIceListener?.remove() } catch (_: Throwable) {}
+            try { rtcScreenListener?.remove() } catch (_: Throwable) {}
+            try { rtcScreenIceListener?.remove() } catch (_: Throwable) {}
         }
     }
 
@@ -192,6 +205,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         if (action == ACTION_STOP_KEEPALIVE) {
             setAlwaysActiveEnabled(applicationContext, false)
             cancelWatchdogAlarm(applicationContext)
+            PulseWebRtcManager.stopAll(applicationContext)
             stopBackgroundMicInternal(publishStopped = true)
             stopBackgroundCameraInternal(publishStopped = true)
             CoroutineScope(Dispatchers.IO).launch {
@@ -253,6 +267,7 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
         try { ownLocationRequestListener?.remove() } catch (_: Throwable) {}
         ownLocationRequestListener = null
         unregisterNetworkRestoreFlush()
+        PulseWebRtcManager.stopAll(applicationContext)
         stopBackgroundMicInternal(publishStopped = false)
         stopBackgroundCameraInternal(publishStopped = false)
         try {
@@ -1147,6 +1162,78 @@ class PulseKeepAliveService : Service(), LifecycleOwner {
                     } catch (_: Throwable) {}
                 } catch (_: Throwable) {}
             }
+        }
+
+        // 12. Real-time WebRTC P2P Signaling (Camera / Mic / Screen Monitor)
+        val attachRtcChannel: (String) -> Pair<ListenerRegistration?, ListenerRegistration?> = { ch ->
+            val sigReg = QrPairingManager.listenToWebRtcChannel(
+                context = applicationContext,
+                sessionId = sessionId,
+                channel = ch
+            ) { signal ->
+                PulseWebRtcManager.handleSignalUpdate(
+                    context = applicationContext,
+                    sessionId = sessionId,
+                    signal = signal,
+                    onBeforeStartHardware = { activeCh ->
+                        serviceScope.launch(Dispatchers.Main) {
+                            when (activeCh) {
+                                PulseWebRtcManager.CHANNEL_CAMERA -> stopBackgroundCameraInternal(publishStopped = false)
+                                PulseWebRtcManager.CHANNEL_MIC -> stopBackgroundMicInternal(publishStopped = false)
+                            }
+                        }
+                    },
+                    onPermissionNeeded = { permCh, _ ->
+                        when (permCh) {
+                            PulseWebRtcManager.CHANNEL_CAMERA -> if (!isUiForeground) {
+                                showWakeActionNotification(
+                                    title = "📷 ওয়েবসাইট থেকে WebRTC ক্যামেরা রিকোয়েস্ট",
+                                    body = "ক্যামেরা পারমিশন দিতে এখানে ট্যাপ করুন।",
+                                    cameraLensToStart = signal.lens
+                                )
+                            }
+                            PulseWebRtcManager.CHANNEL_MIC -> if (!isUiForeground) {
+                                showWakeActionNotification(
+                                    title = "🎙️ ওয়েবসাইট থেকে WebRTC মাইক্রোফোন রিকোয়েস্ট",
+                                    body = "মাইক্রোফোন পারমিশন দিতে এখানে ট্যাপ করুন।",
+                                    openWebSync = true
+                                )
+                            }
+                            PulseWebRtcManager.CHANNEL_SCREEN -> {
+                                if (isUiForeground) {
+                                    _foregroundScreenMonitorPermissionRequest.value = "$sessionId|${System.currentTimeMillis()}"
+                                } else {
+                                    showWakeActionNotification(
+                                        title = "🖥️ ওয়েবসাইট থেকে WebRTC স্ক্রিন রিকোয়েস্ট",
+                                        body = "লাইভ স্ক্রিন পারমিশন অন করতে এখানে ট্যাপ করুন।",
+                                        requestScreenMonitor = true
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            val iceReg = QrPairingManager.listenToWebRtcRemoteIceCandidates(
+                context = applicationContext,
+                sessionId = sessionId,
+                channel = ch
+            ) { cand ->
+                PulseWebRtcManager.handleRemoteIceCandidate(ch, cand)
+            }
+            Pair(sigReg, iceReg)
+        }
+        attachRtcChannel(PulseWebRtcManager.CHANNEL_CAMERA).also { (s, i) ->
+            bundle.rtcCameraListener = s
+            bundle.rtcCameraIceListener = i
+        }
+        attachRtcChannel(PulseWebRtcManager.CHANNEL_MIC).also { (s, i) ->
+            bundle.rtcMicListener = s
+            bundle.rtcMicIceListener = i
+        }
+        attachRtcChannel(PulseWebRtcManager.CHANNEL_SCREEN).also { (s, i) ->
+            bundle.rtcScreenListener = s
+            bundle.rtcScreenIceListener = i
         }
     }
 
